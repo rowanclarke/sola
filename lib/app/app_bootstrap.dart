@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
+import 'package:rust/rust.dart' as rust;
 
 import '../data/repositories/bible_repository.dart';
 import '../data/repositories/language_repository.dart';
@@ -22,12 +22,12 @@ import 'app_routes.dart';
 class AppBootstrap {
   static Future<Widget> initialize() async {
     debugPrint('[Bootstrap] Initializing app...');
-    final dir = await getApplicationSupportDirectory();
-    debugPrint('[Bootstrap] App directory: ${dir.path}');
-    final fileService = FileService(dir);
+    // On web the renderer is a wasm module the page is still instantiating.
+    // No-op everywhere else.
+    await rust.ensureInitialized();
+    final fileService = await createFileService();
     final rendererService = RendererService();
 
-    rendererService.registerStyles();
 
     final sessionRepository = SessionRepository(fileService: fileService);
     await sessionRepository.init();

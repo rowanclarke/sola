@@ -233,6 +233,100 @@ class RustBindings {
         )
       >();
 
+  void collect_runs(
+    ffi.Pointer<ffi.Void> renderer,
+    ffi.Pointer<ffi.Void> usfm,
+    ffi.Pointer<Dimensions> dim,
+    ffi.Pointer<ffi.Pointer<ffi.Char>> out,
+    ffi.Pointer<ffi.Size> out_len,
+    ffi.Pointer<ffi.Pointer<ffi.Char>> out_error,
+    ffi.Pointer<ffi.Size> out_error_len,
+  ) {
+    return _collect_runs(
+      renderer,
+      usfm,
+      dim,
+      out,
+      out_len,
+      out_error,
+      out_error_len,
+    );
+  }
+
+  late final _collect_runsPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Pointer<ffi.Void>,
+            ffi.Pointer<ffi.Void>,
+            ffi.Pointer<Dimensions>,
+            ffi.Pointer<ffi.Pointer<ffi.Char>>,
+            ffi.Pointer<ffi.Size>,
+            ffi.Pointer<ffi.Pointer<ffi.Char>>,
+            ffi.Pointer<ffi.Size>,
+          )
+        >
+      >('collect_runs');
+  late final _collect_runs = _collect_runsPtr
+      .asFunction<
+        void Function(
+          ffi.Pointer<ffi.Void>,
+          ffi.Pointer<ffi.Void>,
+          ffi.Pointer<Dimensions>,
+          ffi.Pointer<ffi.Pointer<ffi.Char>>,
+          ffi.Pointer<ffi.Size>,
+          ffi.Pointer<ffi.Pointer<ffi.Char>>,
+          ffi.Pointer<ffi.Size>,
+        )
+      >();
+
+  void set_width_table(
+    ffi.Pointer<ffi.Void> renderer,
+    ffi.Pointer<ffi.Char> runs,
+    int runs_len,
+    ffi.Pointer<ffi.Float> widths,
+    int widths_len,
+    ffi.Pointer<ffi.Pointer<ffi.Char>> out_error,
+    ffi.Pointer<ffi.Size> out_error_len,
+  ) {
+    return _set_width_table(
+      renderer,
+      runs,
+      runs_len,
+      widths,
+      widths_len,
+      out_error,
+      out_error_len,
+    );
+  }
+
+  late final _set_width_tablePtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Pointer<ffi.Void>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Size,
+            ffi.Pointer<ffi.Float>,
+            ffi.Size,
+            ffi.Pointer<ffi.Pointer<ffi.Char>>,
+            ffi.Pointer<ffi.Size>,
+          )
+        >
+      >('set_width_table');
+  late final _set_width_table = _set_width_tablePtr
+      .asFunction<
+        void Function(
+          ffi.Pointer<ffi.Void>,
+          ffi.Pointer<ffi.Char>,
+          int,
+          ffi.Pointer<ffi.Float>,
+          int,
+          ffi.Pointer<ffi.Pointer<ffi.Char>>,
+          ffi.Pointer<ffi.Size>,
+        )
+      >();
+
   ffi.Pointer<ffi.Void> layout(
     ffi.Pointer<ffi.Void> renderer,
     ffi.Pointer<ffi.Void> usfm,
@@ -370,6 +464,49 @@ class RustBindings {
       >('page_free');
   late final _page_free = _page_freePtr
       .asFunction<void Function(ffi.Pointer<Text>, int)>();
+
+  void page_fragments(
+    ffi.Pointer<ffi.Char> page,
+    int page_len,
+    ffi.Pointer<ffi.Pointer<ffi.Char>> out,
+    ffi.Pointer<ffi.Size> out_len,
+    ffi.Pointer<ffi.Pointer<ffi.Char>> out_error,
+    ffi.Pointer<ffi.Size> out_error_len,
+  ) {
+    return _page_fragments(
+      page,
+      page_len,
+      out,
+      out_len,
+      out_error,
+      out_error_len,
+    );
+  }
+
+  late final _page_fragmentsPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Pointer<ffi.Char>,
+            ffi.Size,
+            ffi.Pointer<ffi.Pointer<ffi.Char>>,
+            ffi.Pointer<ffi.Size>,
+            ffi.Pointer<ffi.Pointer<ffi.Char>>,
+            ffi.Pointer<ffi.Size>,
+          )
+        >
+      >('page_fragments');
+  late final _page_fragments = _page_fragmentsPtr
+      .asFunction<
+        void Function(
+          ffi.Pointer<ffi.Char>,
+          int,
+          ffi.Pointer<ffi.Pointer<ffi.Char>>,
+          ffi.Pointer<ffi.Size>,
+          ffi.Pointer<ffi.Pointer<ffi.Char>>,
+          ffi.Pointer<ffi.Size>,
+        )
+      >();
 
   void serialize_indices(
     ffi.Pointer<ffi.Void> painter,

@@ -6,16 +6,10 @@ use std::{
 };
 
 use rkyv::{api::low::deserialize, rancor::Error};
-use skia_safe::{
-    Font, FontMetrics, FontMgr, FontStyle, Typeface,
-    textlayout::{
-        FontCollection, ParagraphBuilder, ParagraphStyle, RectHeightStyle, RectWidthStyle,
-        TextStyle as ParagraphTextStyle, TypefaceFontProvider,
-    },
-};
 
 use super::{Style, Text, layout::ArchivedPage};
-use super::layout::{InlineItem, ItemKind, Section};
+use super::layout::{InlineItem, Section};
+use super::measure::Measurer;
 
 #[derive(Debug, Clone, Copy)]
 #[repr(C)]
@@ -27,6 +21,36 @@ pub struct TextStyle {
     pub letter_spacing: f32,
     pub word_spacing: f32,
     pub underline: i32,
+}
+
+/// A style as the renderer holds it: owned, with no borrowed pointers.
+///
+/// The FFI boundary type [`TextStyle`] carries a `*const c_char` into caller
+/// memory that nothing ever frees, so the renderer's styles were only valid for
+/// as long as Dart happened to keep the family name alive. It also cannot exist
+/// on wasm, where there is no shared address space to point into. This owns its
+/// copy; `TextStyle` stays exactly as it is, purely as the C boundary type.
+#[derive(Debug, Clone)]
+pub struct StyleSpec {
+    pub font_family: String,
+    pub font_size: f32,
+    pub height: f32,
+    pub letter_spacing: f32,
+    pub word_spacing: f32,
+    pub underline: i32,
+}
+
+impl From<&TextStyle> for StyleSpec {
+    fn from(c: &TextStyle) -> Self {
+        Self {
+            font_family: c.font_family().to_string(),
+            font_size: c.font_size,
+            height: c.height,
+            letter_spacing: c.letter_spacing,
+            word_spacing: c.word_spacing,
+            underline: c.underline,
+        }
+    }
 }
 
 impl TextStyle {
@@ -43,24 +67,31 @@ impl TextStyle {
 
 #[derive(Debug, Clone)]
 pub struct Renderer {
-    font_provider: TypefaceFontProvider,
-    style_collection: HashMap<Style, TextStyle>,
+    style_collection: HashMap<Style, StyleSpec>,
+    /// Widths measured by the host. Layout cannot run without it: nothing in
+    /// this crate can shape text any more.
+    width_table: Option<HashMap<(Style, String), Vec<f32>>>,
 }
 
 impl Renderer {
     pub fn new() -> Self {
         Self {
-            font_provider: TypefaceFontProvider::new(),
             style_collection: HashMap::new(),
+            width_table: None,
         }
     }
 
-    pub fn register_typeface(&mut self, typeface: Typeface, family: &'_ str) {
-        self.font_provider.register_typeface(typeface, family);
+
+    pub fn width_table(&self) -> Option<&HashMap<(Style, String), Vec<f32>>> {
+        self.width_table.as_ref()
     }
 
-    pub fn insert_style(&mut self, style: Style, text_style: TextStyle) {
-        self.style_collection.insert(style, text_style);
+    pub fn set_width_table(&mut self, table: HashMap<(Style, String), Vec<f32>>) {
+        self.width_table = Some(table);
+    }
+
+    pub fn insert_style(&mut self, style: Style, spec: StyleSpec) {
+        self.style_collection.insert(style, spec);
     }
 
     pub fn line_height(&self, style: &Style) -> f32 {
@@ -68,58 +99,26 @@ impl Renderer {
         text_style.height * text_style.font_size
     }
 
-    #[allow(dead_code)]
-    pub fn line_padding(&self, style: &Style) -> f32 {
-        let height = self.line_height(style);
-        let metrics = self.get_metrics(style);
-        height + metrics.ascent - metrics.descent
-    }
 
-    #[allow(dead_code)]
-    pub fn top_offset(&self, style: &Style) -> f32 {
-        match style {
-            Style::Verse => self.line_padding(&Style::Normal) / 2.0,
-            _ => 0.0,
-        }
-    }
 
-    pub fn new_builder(&self) -> ParagraphBuilder {
-        let mut font_collection = FontCollection::new();
-        let font_mgr: FontMgr = self.font_provider.clone().into();
-        font_collection.set_default_font_manager(Some(font_mgr), None);
-        let paragraph_style = ParagraphStyle::new();
-        ParagraphBuilder::new(&paragraph_style, font_collection)
-    }
 
-    pub fn get_style(&self, style: &Style) -> ParagraphTextStyle {
-        let text_style = &self.style_collection[style];
-        let mut paragraph_text_style = ParagraphTextStyle::new();
-        paragraph_text_style
-            .set_font_size(text_style.font_size)
-            .set_font_families(&[text_style.font_family()])
-            .set_height(text_style.height)
-            .set_letter_spacing(text_style.letter_spacing)
-            .set_word_spacing(text_style.word_spacing);
-        paragraph_text_style
-    }
 
-    #[allow(dead_code)]
-    pub fn get_metrics(&self, style: &Style) -> FontMetrics {
-        let text_style = &self.style_collection[style];
-        let font_mgr: FontMgr = self.font_provider.clone().into();
-        let typeface = font_mgr
-            .match_family_style(text_style.font_family(), FontStyle::normal())
-            .unwrap();
-        let font = Font::from_typeface(typeface, text_style.font_size);
-        font.metrics().1
-    }
 
     pub fn page(&self, page: &ArchivedPage) -> Vec<Text> {
         page.iter()
             .map(|fragment| {
-                let mut style =
-                    self.style_collection[&deserialize::<_, Error>(&fragment.style).unwrap()];
-                style.word_spacing += fragment.word_spacing.to_native();
+                let spec =
+                    &self.style_collection[&deserialize::<_, Error>(&fragment.style).unwrap()];
+                // Borrowed back out of the renderer, which outlives the page.
+                let style = TextStyle {
+                    font_family: spec.font_family.as_ptr() as *const c_char,
+                    font_family_len: spec.font_family.len(),
+                    font_size: spec.font_size,
+                    height: spec.height,
+                    letter_spacing: spec.letter_spacing,
+                    word_spacing: spec.word_spacing + fragment.word_spacing.to_native(),
+                    underline: spec.underline,
+                };
                 let text = fragment.text.as_bytes();
                 let len = text.len();
                 let ptr = text.as_ptr() as *const c_char;
@@ -134,138 +133,28 @@ impl Renderer {
     }
 }
 
-/// Shape a list of (text, style) segments into InlineItems with Skia-measured widths.
+/// Turn `(text, style)` segments into inline items with measured widths.
 ///
-/// All segments are laid out as a single Skia paragraph at infinite width for measurement,
-/// then split on word/whitespace boundaries and style boundaries.
-/// Each InlineItem carries its text directly as a String.
+/// Segmentation and measurement both come out of `m`; everything here is
+/// bookkeeping. Each segment is measured as its own run, which is what the
+/// two live call sites already ask for -- both pass a single pair.
 pub fn shape_segments(
-    renderer: &Renderer,
+    m: &mut dyn Measurer,
     segments: &[(String, Style)],
     section: Section,
 ) -> Vec<InlineItem> {
-    // Concatenate all segment text for shaping
-    let full_text: String = segments.iter().map(|(t, _)| t.as_str()).collect();
-    if full_text.is_empty() {
-        return vec![];
-    }
-
-    let mut builder = renderer.new_builder();
-
-    // Build Skia paragraph from all segments
+    let mut items = Vec::new();
     for (text, style) in segments {
-        builder.push_style(&renderer.get_style(style));
-        builder.add_text(text);
-        builder.pop();
-    }
-
-    let mut paragraph = builder.build();
-    paragraph.layout(f32::INFINITY);
-
-    // Build style map: for each byte offset, which style applies
-    let mut style_runs: Vec<(usize, usize, Style)> = Vec::new();
-    let mut offset = 0;
-    for (text, style) in segments {
-        let len = text.len();
-        if len > 0 {
-            style_runs.push((offset, offset + len, *style));
-        }
-        offset += len;
-    }
-
-    let style_at = |pos: usize| -> Style {
-        for &(start, end, style) in &style_runs {
-            if pos >= start && pos < end {
-                return style;
-            }
-        }
-        Style::Normal
-    };
-
-    // Build style boundaries
-    let mut style_boundaries: Vec<usize> = Vec::new();
-    for &(start, end, _) in &style_runs {
-        style_boundaries.push(start);
-        style_boundaries.push(end);
-    }
-    style_boundaries.sort();
-    style_boundaries.dedup();
-
-    // Split text into segments at word/whitespace and style boundaries
-    let text = &full_text;
-    let mut seg_ranges: Vec<(usize, usize)> = Vec::new();
-    let mut seg_start = 0;
-
-    for (i, ch) in text.char_indices() {
-        let byte_len = ch.len_utf8();
-        let next = i + byte_len;
-
-        let is_style_boundary = style_boundaries.contains(&next) && next < text.len();
-
-        let current_ws = ch.is_whitespace();
-        let next_ws = if next < text.len() {
-            text[next..].chars().next().map_or(false, |c| c.is_whitespace())
-        } else {
-            current_ws
-        };
-        let is_word_boundary = next < text.len() && current_ws != next_ws;
-
-        if is_style_boundary || is_word_boundary {
-            if seg_start < next {
-                seg_ranges.push((seg_start, next));
-            }
-            seg_start = next;
+        for (text, width, kind) in m.measure(text, *style) {
+            items.push(InlineItem {
+                text,
+                style: *style,
+                width,
+                kind,
+                section,
+                index_id: None,
+            });
         }
     }
-    if seg_start < text.len() {
-        seg_ranges.push((seg_start, text.len()));
-    }
-
-    // Build UTF-16 offset mapping for Skia
-    let utf16_offsets: Vec<usize> = {
-        let mut offsets = vec![0usize; text.len() + 1];
-        let mut utf16_pos = 0;
-        for (byte_pos, ch) in text.char_indices() {
-            offsets[byte_pos] = utf16_pos;
-            utf16_pos += ch.len_utf16();
-        }
-        offsets[text.len()] = utf16_pos;
-        offsets
-    };
-
-    // Measure each segment and produce InlineItems
-    let mut items: Vec<InlineItem> = Vec::new();
-    for (start, end) in seg_ranges {
-        let segment_text = &text[start..end];
-        let style = style_at(start);
-        let is_whitespace = segment_text.chars().all(|c| c.is_whitespace());
-
-        let rects = paragraph.get_rects_for_range(
-            utf16_offsets[start]..utf16_offsets[end],
-            RectHeightStyle::Tight,
-            RectWidthStyle::Tight,
-        );
-        let width = if rects.is_empty() {
-            0.0
-        } else {
-            rects.iter().map(|r| r.rect.width()).sum()
-        };
-
-        let kind = if is_whitespace {
-            ItemKind::Glue
-        } else {
-            ItemKind::Word
-        };
-
-        items.push(InlineItem {
-            text: segment_text.to_string(),
-            style,
-            width,
-            kind,
-            section,
-            index_id: None,
-        });
-    }
-
     items
 }

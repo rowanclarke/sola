@@ -9,11 +9,18 @@ crate-type = ["lib", "cdylib"]
 [dependencies]
 itertools = "0.14.0"
 usfm = "0.2.10"
-skia-safe = { version = "0.86.1", features = ["textlayout"] }
 rkyv = "0.8.10"
+unicode-normalization = "0.1.24"
+thiserror = "2"
+
+# The semantic search tier. `hnsw_rs` and `tokenizers` pull `rayon`, and
+# `tract-onnx` pulls `memmap2`; neither works on wasm, and the tier is not
+# offered there.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 hnsw_rs = "0.3.4"
 ndarray = "0.16.1"
 tokenizers = "0.21.2"
 tract-onnx = "0.21.13"
-unicode-normalization = "0.1.24"
-thiserror = "2"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "0.2"

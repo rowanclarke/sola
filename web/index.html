@@ -33,6 +33,14 @@
   <link rel="manifest" href="manifest.json">
 </head>
 <body>
+  <!-- The Sola renderer, compiled to wasm. Loaded before Flutter so the app
+       can await `solaRustReady` during bootstrap. -->
+  <script type="module">
+    import init, * as rust from './pkg/sola_rust.js';
+    globalThis.solaRustReady = init().then(() => {
+      globalThis.solaRust = rust;
+    });
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

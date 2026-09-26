@@ -1,75 +1,85 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:path/path.dart' as p;
 
-class FileService {
-  final Directory _baseDir;
+import 'file_service_io.dart'
+    if (dart.library.js_interop) 'file_service_web.dart';
 
-  FileService(this._baseDir);
+export 'file_service_io.dart'
+    if (dart.library.js_interop) 'file_service_web.dart'
+    show createFileService;
 
-  String _resolve(String path) => p.join(_baseDir.path, path);
+/// Random access to one book's `pages` blob.
+///
+/// [read] is synchronous because [BookPages.page] is: the reader materializes a
+/// page inside `initState`, before its first build, and making that async would
+/// mean a placeholder frame on every swipe.
+abstract class PageBlob {
+  Uint8List read(int offset, int length);
+  Future<void> close();
+}
 
-  String resolve(String path) => _resolve(path);
+/// A whole blob held in memory, sliced on demand.
+///
+/// What the web backend uses. Nothing there offers synchronous random access
+/// off a worker thread, and a book's `pages` is only a couple of MB -- Genesis
+/// measures 1.96 MB -- against at most two books open at once.
+class MemoryPageBlob implements PageBlob {
+  final Uint8List _bytes;
+  MemoryPageBlob(this._bytes);
 
-  Future<String> readFile(String filePath) {
-    return File(_resolve(filePath)).readAsString();
-  }
+  @override
+  Uint8List read(int offset, int length) =>
+      Uint8List.sublistView(_bytes, offset, offset + length);
 
-  Future<void> writeFile(String filePath, String data) async {
-    final file = File(_resolve(filePath));
-    await file.parent.create(recursive: true);
-    await file.writeAsString(data);
-  }
+  @override
+  Future<void> close() async {}
+}
 
-  Future<Uint8List> readBytes(String filePath, [Future<Uint8List> Function()? generator]) async {
-    final file = File(_resolve(filePath));
-    if (await file.exists()) {
-      return await file.readAsBytes();
-    }
-    if (generator != null) {
-      final bytes = await generator();
-      await file.parent.create(recursive: true);
-      await file.writeAsBytes(bytes);
-      return bytes;
-    }
-    throw FileSystemException('File not found', _resolve(filePath));
-  }
+/// The app's storage, over whatever the platform actually provides.
+///
+/// Paths are relative and `/`-separated throughout; each backend maps them onto
+/// its own namespace. Only the primitives differ, so everything built on top of
+/// them -- downloads, archive extraction, text encoding -- is written once here.
+abstract class FileService {
+  // --- Primitives, per platform ---
 
-  Future<void> writeBytes(String filePath, Uint8List data) async {
-    final file = File(_resolve(filePath));
-    await file.parent.create(recursive: true);
-    await file.writeAsBytes(data);
-  }
+  /// An absolute native path, for the few consumers that need one.
+  ///
+  /// Web has no such thing and throws. Only the semantic search tier still
+  /// depends on this, and that tier does not run on web.
+  String resolve(String path);
 
-  Future<bool> fileExists(String filePath) {
-    return File(_resolve(filePath)).exists();
-  }
+  Future<Uint8List> readBytes(String path);
+  Future<void> writeBytes(String path, Uint8List data);
+  Future<bool> fileExists(String path);
+  Future<List<String>> listDirectory(String path);
+  Future<void> deleteFile(String path);
+  Future<void> deleteDirectory(String path);
 
-  Future<List<String>> listDirectory(String directoryPath) async {
-    final dir = Directory(_resolve(directoryPath));
-    if (!await dir.exists()) return [];
-    return dir
-        .list()
-        .map((e) => p.basename(e.path))
-        .toList();
-  }
+  /// Opens a blob for random access, for `BookPages`.
+  Future<PageBlob> openBlob(String path);
 
-  Future<void> deleteFile(String filePath) {
-    return File(_resolve(filePath)).delete();
-  }
+  // --- Shared ---
 
-  Future<void> deleteDirectory(String path) async {
-    final dir = Directory(_resolve(path));
-    if (await dir.exists()) {
-      await dir.delete(recursive: true);
-    }
-  }
+  Future<String> readFile(String path) async => utf8.decode(await readBytes(path));
+
+  Future<void> writeFile(String path, String data) =>
+      writeBytes(path, Uint8List.fromList(utf8.encode(data)));
+
+  Future<dynamic> deserializeAsset(String assetPath) async =>
+      json.decode(await rootBundle.loadString(assetPath));
+
+  /// Marker written once an archive is fully extracted.
+  ///
+  /// The old check was "does the directory exist", which treats an interrupted
+  /// download as finished. A directory that has content but no marker is one of
+  /// those older extractions, and is left alone rather than re-downloaded.
+  static const _extractedMarker = '.extracted';
 
   Future<void> extractRemote(
     String url,
@@ -77,46 +87,33 @@ class FileService {
     CancelToken? cancelToken,
     void Function(double progress)? onProgress,
   }) async {
-    final dir = Directory(_resolve(path));
-    if (await dir.exists()) {
+    if (await fileExists('$path/$_extractedMarker') ||
+        (await listDirectory(path)).isNotEmpty) {
       debugPrint('[FileService] Already extracted: $path');
       return;
     }
+
     debugPrint('[FileService] Downloading $url ...');
-    final dio = Dio();
-    final response = await dio.get<List<int>>(
+    final response = await Dio().get<List<int>>(
       url,
       options: Options(responseType: ResponseType.bytes),
       cancelToken: cancelToken,
       onReceiveProgress: (received, total) {
-        if (total > 0 && onProgress != null) {
-          onProgress(received / total);
-        }
+        if (total > 0 && onProgress != null) onProgress(received / total);
       },
     );
+
     final bytes = response.data!;
     debugPrint('[FileService] Downloaded ${bytes.length} bytes, extracting...');
     final archive = ZipDecoder().decodeBytes(bytes);
     for (final file in archive) {
-      final filePath = p.join(dir.path, file.name);
-      if (file.isFile) {
-        final outFile = File(filePath);
-        await outFile.parent.create(recursive: true);
-        await outFile.writeAsBytes(file.content as List<int>);
-      }
+      if (!file.isFile) continue;
+      await writeBytes(
+        '$path/${file.name}',
+        Uint8List.fromList(file.content as List<int>),
+      );
     }
+    await writeBytes('$path/$_extractedMarker', Uint8List(0));
     debugPrint('[FileService] Extracted ${archive.length} entries to $path');
-  }
-
-  Future<dynamic> deserializeAsset(String assetPath) async {
-    final jsonString = await rootBundle.loadString(assetPath);
-    return json.decode(jsonString);
-  }
-
-  Future<bool> openDirectory(String path) async {
-    final dir = Directory(_resolve(path));
-    if (await dir.exists()) return true;
-    await dir.create(recursive: true);
-    return false;
   }
 }

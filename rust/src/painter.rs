@@ -1,13 +1,14 @@
 #[allow(dead_code)]
 pub mod layout;
 mod paint;
+pub mod measure;
 mod renderer;
 
 use std::{ffi::c_char, mem};
 
 pub use layout::{Alignment, ArchivedIndex, ArchivedIndices, Index, Indices};
 pub use paint::Paint;
-pub use renderer::{Renderer, TextStyle};
+pub use renderer::{Renderer, StyleSpec, TextStyle};
 use rkyv::{Archive, Deserialize, Serialize, rancor::Error};
 use usfm::{ArchivedBookIdentifier, BookIdentifier};
 
@@ -19,6 +20,11 @@ use layout::{
     scaffold::Scaffold,
     state::LayoutState,
     template::{ContainerFill, Template},
+};
+use measure::Measurer;
+pub use measure::{
+    FixedMeasurer, Measurer as MeasurerTrait, RecordingMeasurer, TableMeasurer, decode_table,
+    encode_runs,
 };
 use renderer::shape_segments;
 
@@ -38,6 +44,23 @@ pub enum Style {
     Caller = 9,
     Footnote = 10,
     CrossRef = 11,
+}
+
+impl Style {
+    /// The inverse of `as i32`, for ids arriving over the wire.
+    pub fn from_i32(value: i32) -> Option<Self> {
+        Some(match value {
+            0 => Self::Verse,
+            1 => Self::Normal,
+            2 => Self::Header,
+            3 => Self::Chapter,
+            4 => Self::Word,
+            9 => Self::Caller,
+            10 => Self::Footnote,
+            11 => Self::CrossRef,
+            _ => return None,
+        })
+    }
 }
 
 #[derive(Debug)]
@@ -95,8 +118,22 @@ struct ContainerConfig {
 // Painter
 // ---------------------------------------------------------------------------
 
+/// What a paint traversal is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PainterMode {
+    /// Shape everything, lay out nothing. Used to enumerate the runs that need
+    /// measuring, before any widths exist.
+    Collect,
+    /// The real thing: break lines, pack columns, paginate.
+    Layout,
+}
+
 pub struct Painter {
     renderer: Renderer,
+    /// Where advance widths come from. The only text-engine dependency left in
+    /// the layout path; swapping it is what lets this run on wasm.
+    measurer: Box<dyn Measurer>,
+    mode: PainterMode,
     dim: Dimensions,
 
     // Buffer: cross-container flat stream
@@ -123,7 +160,37 @@ pub struct Painter {
 }
 
 impl Painter {
+    /// Lays out from the renderer's width table.
+    ///
+    /// Without one every run misses and `layout` refuses to return a page:
+    /// nothing in this crate can shape text, so there is no fallback to give.
     pub fn new(renderer: &Renderer, dim: Dimensions) -> Self {
+        let table = renderer.width_table().cloned().unwrap_or_default();
+        Self::with_measurer(
+            renderer,
+            dim,
+            Box::new(TableMeasurer::new(table)),
+            PainterMode::Layout,
+        )
+    }
+
+    /// A painter that only enumerates the runs needing measurement.
+    pub fn collecting(renderer: &Renderer, dim: Dimensions) -> Self {
+        Self::with_measurer(
+            renderer,
+            dim,
+            Box::new(RecordingMeasurer::default()),
+            PainterMode::Collect,
+        )
+    }
+
+    /// A painter that shapes through `measurer` instead of measuring in-process.
+    pub fn with_measurer(
+        renderer: &Renderer,
+        dim: Dimensions,
+        measurer: Box<dyn Measurer>,
+        mode: PainterMode,
+    ) -> Self {
         let scaffold = Scaffold::new(
             dim.width,
             dim.height,
@@ -132,6 +199,8 @@ impl Painter {
         );
         Self {
             renderer: renderer.clone(),
+            measurer,
+            mode,
             dim,
             buffer: Vec::new(),
             active_section: Section::Body,
@@ -144,6 +213,11 @@ impl Painter {
             pending_artefacts: Vec::new(),
             state: LayoutState::new(),
         }
+    }
+
+    /// The measurer, for its recorded runs or its misses.
+    pub fn measurer(&self) -> &dyn Measurer {
+        &*self.measurer
     }
 
     pub fn get_dimensions(&self) -> &Dimensions {
@@ -286,9 +360,9 @@ impl Painter {
 
     // --- Shape a single text+style for raw fragment creation ---
 
-    pub fn raw(&self, text: &str, style: Style) -> TextFragment {
+    pub fn raw(&mut self, text: &str, style: Style) -> TextFragment {
         let segments = vec![(text.to_string(), style)];
-        let items = shape_segments(&self.renderer, &segments, Section::Body);
+        let items = shape_segments(&mut *self.measurer, &segments, Section::Body);
         let width: f32 = items.iter().map(|i| i.width).sum();
         let line_height = self.renderer.line_height(&style);
         TextFragment::new(
@@ -369,6 +443,11 @@ impl Painter {
         // it. Columns only ever divide the running text.
         let padding = self.dim.header_height / 2.0;
         let mut centered = self.raw(text.as_ref(), Style::Header);
+        if self.mode == PainterMode::Collect {
+            self.buffer.clear();
+            self.pending_artefacts.clear();
+            return;
+        }
         centered.rect.left = ((self.dim.width - centered.rect.width) / 2.0).max(0.0);
         centered.rect.top = padding;
         let span_height = centered.rect.height + self.dim.header_height;
@@ -407,6 +486,14 @@ impl Painter {
     fn do_paint_paragraph(&mut self, alignment: Alignment, indent: (f32, f32)) {
         let buffer = mem::take(&mut self.buffer);
         let artefacts = mem::take(&mut self.pending_artefacts);
+
+        if self.mode == PainterMode::Collect {
+            // Shape so the runs get recorded, then drop the result. Skipping
+            // the scaffold means no page breaks, so `LayoutState` never resets
+            // and caller letters run monotonically -- see `RecordingMeasurer`.
+            let _ = self.resolve_and_shape(&buffer);
+            return;
+        }
 
         self.fill_paragraph(&buffer, &artefacts, alignment, indent, 0);
     }
@@ -757,7 +844,7 @@ impl Painter {
                 }
                 ResolvedEntry::Segment(seg) => {
                     let segments = vec![(seg.text.clone(), seg.style)];
-                    let mut items = shape_segments(&self.renderer, &segments, seg.section);
+                    let mut items = shape_segments(&mut *self.measurer, &segments, seg.section);
                     // Assign index_id to first item if present
                     if let Some(idx_id) = seg.index_id {
                         if let Some(first) = items.first_mut() {

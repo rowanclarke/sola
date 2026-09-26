@@ -2,11 +2,12 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:sola/core/api_endpoint.dart';
 import 'package:sola/core/models/translation.dart';
 import 'package:sola/domain/services/file_service.dart';
 
 class LibraryRepository {
-  static const _apiUrl = 'https://translations.sola-9ee.workers.dev/api/translations';
+  static const _apiUrl = '$apiBase/api/translations';
   static const _cacheFile = 'translations_cache.json';
 
   final FileService _fileService;

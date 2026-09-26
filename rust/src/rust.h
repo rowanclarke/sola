@@ -57,10 +57,14 @@ void serialize_usfm(const char* usfm, size_t usfm_len, const char** out, size_t*
 void* archived_book(const char* book, size_t book_len, char** out_error, size_t* out_error_len);
 void book_identifier(void* usfm, const char** out, size_t* out_len, char** out_error, size_t* out_error_len);
 
+void collect_runs(void* renderer, void* usfm, Dimensions* dim, const char** out, size_t* out_len, char** out_error, size_t* out_error_len);
+void set_width_table(void* renderer, const char* runs, size_t runs_len, const float* widths, size_t widths_len, char** out_error, size_t* out_error_len);
+
 void* layout(void* renderer, void* usfm, Dimensions* dim, char** out_error, size_t* out_error_len);
 void serialize_pages(void* painter, const char** out, size_t* out_len, const char** out_index, size_t* out_index_len, char** out_error, size_t* out_error_len);
 void page_from_bytes(void* renderer, const char* page, size_t page_len, const Text** out, size_t* out_len, char** out_error, size_t* out_error_len);
 void page_free(Text* page, size_t len);
+void page_fragments(const char* page, size_t page_len, const char** out, size_t* out_len, char** out_error, size_t* out_error_len);
 
 void serialize_indices(void* painter, const char** out, size_t* out_len, char** out_error, size_t* out_error_len);
 void serialize_verses(void* painter, const char** out, size_t* out_len, char** out_error, size_t* out_error_len);

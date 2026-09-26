@@ -1,3 +1,4 @@
+import 'package:sola/core/api_endpoint.dart';
 import 'package:sola/core/models/language_tag.dart';
 
 class Translation {
@@ -59,6 +60,5 @@ class Translation {
     };
   }
 
-  static String downloadUrl(String id) =>
-      'https://translations.sola-9ee.workers.dev/download?id=$id';
+  static String downloadUrl(String id) => '$apiBase/download?id=$id';
 }

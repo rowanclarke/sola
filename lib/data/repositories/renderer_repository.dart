@@ -9,6 +9,7 @@ import 'package:sola/data/repositories/bible_repository.dart';
 import 'package:sola/domain/services/book_pages.dart';
 import 'package:sola/domain/services/file_service.dart';
 import 'package:sola/domain/services/render_isolate.dart';
+import 'package:sola/domain/services/render_worker.dart';
 import 'package:sola/domain/services/renderer_service.dart';
 
 const _canonicalBookOrder = [
@@ -50,6 +51,12 @@ class RendererRepository {
 
   /// Open books, least recently used first.
   final LinkedHashMap<String, BookPages> _openBooks = LinkedHashMap();
+
+  /// Spawned on the first render and kept for the rest of the session.
+  ///
+  /// It holds the measurement cache, so tearing it down between books would
+  /// throw away roughly half the work of every subsequent one.
+  RenderWorker? _worker;
 
   RendererRepository({
     required FileService fileService,
@@ -102,17 +109,14 @@ class RendererRepository {
           translationId: translationId,
           bookId: bookId,
         );
-    final fontData = await rootBundle.load(
-      // TODO cache fonts
-      'assets/fonts/AveriaSerifLibre-Regular.ttf',
-    );
 
-    // Run heavy rendering on background isolate
-    final output = await compute(
-      renderInBackground,
+    // Lay out on the worker. Text is measured back on this isolate mid-render:
+    // `dart:ui` is the engine that will paint the result, and it refuses to run
+    // anywhere but here.
+    final worker = _worker ??= await RenderWorker.spawn();
+    final output = await worker.render(
       RenderInput(
         bookBytes: bookBytes,
-        fontBytes: fontData.buffer.asUint8List(),
         width: width,
         height: height,
         columns: columns,
@@ -153,7 +157,7 @@ class RendererRepository {
 
     final dir = await _renderBook(translationId, bookId, width, height);
     final book = await BookPages.open(
-      pagesPath: _fileService.resolve('$dir/pages'),
+      blob: await _fileService.openBlob('$dir/pages'),
       offsets: await _fileService.readBytes('$dir/page_offsets'),
       renderer: _rendererService,
     );
@@ -309,5 +313,11 @@ class RendererRepository {
     for (final book in open) {
       await book.close();
     }
+  }
+
+  /// Tears down the render worker. The measurement cache goes with it.
+  void dispose() {
+    _worker?.dispose();
+    _worker = null;
   }
 }

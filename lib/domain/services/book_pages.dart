@@ -1,10 +1,10 @@
 import 'dart:collection';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:sola/core/models/page_index.dart';
 import 'package:sola/core/models/page_model.dart';
+import 'package:sola/domain/services/file_service.dart';
 import 'package:sola/domain/services/renderer_service.dart';
 
 /// One book's rendered pages, read one page at a time.
@@ -23,7 +23,7 @@ class BookPages {
   /// children alive, so this is a few swipes of history either way.
   static const int idleCapacity = 8;
 
-  final RandomAccessFile _file;
+  final PageBlob _blob;
   final PageIndex _index;
   final RendererService _renderer;
 
@@ -32,19 +32,21 @@ class BookPages {
   final Queue<int> _idle = Queue<int>();
   bool _closed = false;
 
-  BookPages._(this._file, this._index, this._renderer);
+  BookPages._(this._blob, this._index, this._renderer);
 
-  /// Opens the `pages` file at [pagesPath] against its already-read offset
-  /// table. Only the table is held in memory.
+  /// Opens a book's `pages` blob against its already-read offset table.
+  ///
+  /// How much of the blob is resident is the backend's business: the native one
+  /// seeks into the open file, the web one holds it in memory. Either way
+  /// [page] stays synchronous.
   static Future<BookPages> open({
-    required String pagesPath,
+    required PageBlob blob,
     required Uint8List offsets,
     required RendererService renderer,
   }) async {
     final index = PageIndex.parse(offsets);
-    final file = await File(pagesPath).open();
-    debugPrint('[BookPages] Opened $pagesPath (${index.pageCount} pages)');
-    return BookPages._(file, index, renderer);
+    debugPrint('[BookPages] Opened blob (${index.pageCount} pages)');
+    return BookPages._(blob, index, renderer);
   }
 
   int get pageCount => _index.pageCount;
@@ -58,8 +60,7 @@ class BookPages {
     final resident = _resident[index];
     if (resident != null) return resident;
 
-    _file.setPositionSync(_index.offsetOf(index));
-    final bytes = _file.readSync(_index.lengthOf(index));
+    final bytes = _blob.read(_index.offsetOf(index), _index.lengthOf(index));
     final page = PageModel(_renderer.pageFromBytes(bytes));
     debugPrint(
       '[BookPages] Read page $index (${bytes.length} bytes, '
@@ -141,6 +142,6 @@ class BookPages {
     _resident.clear();
     _pinned.clear();
     _idle.clear();
-    await _file.close();
+    await _blob.close();
   }
 }

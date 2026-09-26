@@ -1,4 +1,3 @@
-import 'dart:ffi';
 import 'dart:isolate';
 import 'dart:typed_data';
 
@@ -110,7 +109,7 @@ class SearchIsolate {
     final commandPort = ReceivePort();
     mainPort.send(commandPort.sendPort);
 
-    Pointer<Void>? engine;
+    rust.SearchEngineHandle? engine;
     rust.ReferenceIndex? references;
 
     commandPort.listen((message) {

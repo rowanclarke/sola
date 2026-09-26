@@ -1167,27 +1167,18 @@ mod tests {
     /// rather than a hand-built map.
     #[test]
     fn indexes_what_the_renderer_actually_emits() {
-        use skia_safe::FontMgr;
-        use std::ffi::c_char;
 
-        use crate::painter::{Dimensions, Paint, Painter, Renderer, Style, TextStyle};
+        use crate::painter::{
+            Dimensions, FixedMeasurer, Paint, Painter, PainterMode, Renderer, Style, StyleSpec,
+        };
 
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
         let usfm = std::fs::read_to_string(root.join("test.usfm")).unwrap();
-        let font = std::fs::read(
-            root.join("../assets/fonts/AveriaSerifLibre-Regular.ttf"),
-        )
-        .unwrap();
-
         let book = usfm::parse(&usfm);
         let bytes = rkyv::to_bytes::<RkyvError>(&book).unwrap();
         let archived = rkyv::access::<usfm::ArchivedBook, RkyvError>(&bytes).unwrap();
 
         let mut renderer = Renderer::new();
-        renderer.register_typeface(
-            FontMgr::new().new_from_data(&font, None).unwrap(),
-            "AveriaSerifLibre",
-        );
         let family = "AveriaSerifLibre";
         for (style, size, height) in [
             (Style::Normal, 16.0, 1.5),
@@ -1201,9 +1192,8 @@ mod tests {
         ] {
             renderer.insert_style(
                 style,
-                TextStyle {
-                    font_family: family.as_ptr() as *const c_char,
-                    font_family_len: family.len(),
+                StyleSpec {
+                    font_family: family.to_string(),
                     font_size: size,
                     height,
                     letter_spacing: 0.0,
@@ -1213,9 +1203,21 @@ mod tests {
             );
         }
 
-        let mut painter = Painter::new(
+        let sizes = [
+            (Style::Normal, 16.0),
+            (Style::Header, 24.0),
+            (Style::Verse, 10.0),
+            (Style::Chapter, 48.0),
+            (Style::Word, 16.0),
+            (Style::Caller, 10.0),
+            (Style::Footnote, 12.0),
+            (Style::CrossRef, 12.0),
+        ];
+        let mut painter = Painter::with_measurer(
             &renderer,
             Dimensions { width: 344.0, height: 702.0, header_height: 702.0 / 5.0, drop_cap_padding: 20.0, columns: 2, gutter: 16.0 },
+            Box::new(FixedMeasurer::new(sizes.into_iter().collect())),
+            PainterMode::Layout,
         );
         archived.paint(&mut painter);
         let (pages, indices) = painter.layout();

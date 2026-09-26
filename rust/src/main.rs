@@ -4,20 +4,21 @@ mod painter;
 use error::SolaError;
 use painter::Style;
 use rkyv::rancor::Error;
-use skia_safe::FontMgr;
 use std::env;
 use std::ffi::c_char;
 use std::fs;
 use usfm::{ArchivedBook, parse};
 
-use crate::painter::{Dimensions, Paint, Painter, Renderer, TextStyle};
+use crate::painter::{
+    Dimensions, FixedMeasurer, Paint, Painter, PainterMode, Renderer, StyleSpec,
+};
 
 fn main() {
     // Get the file path from command line arguments
     let args: Vec<String> = env::args().collect();
 
     if args.len() < 2 {
-        eprintln!("Usage: {} <usfm_path> <font_path>", args[0]);
+        eprintln!("Usage: {} <usfm_path>", args[0]);
         return;
     }
 
@@ -29,19 +30,11 @@ fn main() {
     let bytes = rkyv::to_bytes::<Error>(&book).unwrap();
     let archived = rkyv::access::<ArchivedBook, Error>(&*bytes).unwrap();
 
-    let file_path = &args[2];
 
     let mut renderer = Renderer::new();
-    let bytes = fs::read(file_path).expect("Failed to read file");
-    let typeface = FontMgr::new()
-        .new_from_data(&bytes, None)
-        .ok_or(SolaError::FontLoad)
-        .unwrap();
-    renderer.register_typeface(typeface, "AveriaSerifLibre");
 
     let font = "AveriaSerifLibre";
-    let font_family = font.as_ptr() as *const c_char;
-    let font_family_len = font.len();
+    let font_family = font.to_string();
 
     // (rust.Style.NORMAL, TextStyle(fontFamily: 'AveriaSerifLibre', fontSize: 16, height: 1.5, letterSpacing: 0, wordSpacing: 0)),
     // (rust.Style.HEADER, TextStyle(fontFamily: 'AveriaSerifLibre', fontSize: 24, height: 1.0, letterSpacing: 0, wordSpacing: 0)),
@@ -53,9 +46,8 @@ fn main() {
 
     renderer.insert_style(
         Style::Normal,
-        TextStyle {
-            font_family,
-            font_family_len,
+        StyleSpec {
+            font_family: font_family.clone(),
             font_size: 16.0,
             height: 1.5,
             letter_spacing: 0.0,
@@ -65,9 +57,8 @@ fn main() {
     );
     renderer.insert_style(
         Style::Header,
-        TextStyle {
-            font_family,
-            font_family_len,
+        StyleSpec {
+            font_family: font_family.clone(),
             font_size: 24.0,
             height: 1.0,
             letter_spacing: 0.0,
@@ -77,9 +68,8 @@ fn main() {
     );
     renderer.insert_style(
         Style::Verse,
-        TextStyle {
-            font_family,
-            font_family_len,
+        StyleSpec {
+            font_family: font_family.clone(),
             font_size: 10.0,
             height: 1.0,
             letter_spacing: 0.0,
@@ -89,9 +79,8 @@ fn main() {
     );
     renderer.insert_style(
         Style::Chapter,
-        TextStyle {
-            font_family,
-            font_family_len,
+        StyleSpec {
+            font_family: font_family.clone(),
             font_size: 48.0,
             height: 1.0,
             letter_spacing: 0.0,
@@ -101,9 +90,8 @@ fn main() {
     );
     renderer.insert_style(
         Style::Word,
-        TextStyle {
-            font_family,
-            font_family_len,
+        StyleSpec {
+            font_family: font_family.clone(),
             font_size: 16.0,
             height: 1.5,
             letter_spacing: 0.0,
@@ -113,9 +101,8 @@ fn main() {
     );
     renderer.insert_style(
         Style::Caller,
-        TextStyle {
-            font_family,
-            font_family_len,
+        StyleSpec {
+            font_family: font_family.clone(),
             font_size: 10.0,
             height: 1.0,
             letter_spacing: 0.0,
@@ -125,9 +112,8 @@ fn main() {
     );
     renderer.insert_style(
         Style::Footnote,
-        TextStyle {
-            font_family,
-            font_family_len,
+        StyleSpec {
+            font_family: font_family.clone(),
             font_size: 12.0,
             height: 1.5,
             letter_spacing: 0.0,
@@ -137,9 +123,8 @@ fn main() {
     );
     renderer.insert_style(
         Style::CrossRef,
-        TextStyle {
-            font_family,
-            font_family_len,
+        StyleSpec {
+            font_family: font_family.clone(),
             font_size: 12.0,
             height: 1.5,
             letter_spacing: 0.0,
@@ -155,7 +140,24 @@ fn main() {
         columns: 2,
         gutter: 16.0,
     };
-    let mut painter = Painter::new(&renderer, dim);
+    // Synthetic widths: nothing in this crate shapes text, and the CLI has no
+    // host to measure for it. Good enough to exercise layout, not a preview.
+    let sizes = [
+        (Style::Normal, 16.0),
+        (Style::Header, 24.0),
+        (Style::Verse, 10.0),
+        (Style::Chapter, 48.0),
+        (Style::Word, 16.0),
+        (Style::Caller, 10.0),
+        (Style::Footnote, 12.0),
+        (Style::CrossRef, 12.0),
+    ];
+    let mut painter = Painter::with_measurer(
+        &renderer,
+        dim,
+        Box::new(FixedMeasurer::new(sizes.into_iter().collect())),
+        PainterMode::Layout,
+    );
 
     archived.paint(&mut painter);
 

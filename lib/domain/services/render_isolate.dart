@@ -5,7 +5,6 @@ import 'package:sola/domain/services/renderer_service.dart' show registerDefault
 
 class RenderInput {
   final Uint8List bookBytes;
-  final Uint8List fontBytes;
   final double width;
   final double height;
   final int columns;
@@ -13,7 +12,6 @@ class RenderInput {
 
   RenderInput({
     required this.bookBytes,
-    required this.fontBytes,
     required this.width,
     required this.height,
     this.columns = 1,
@@ -45,7 +43,6 @@ RenderOutput renderInBackground(RenderInput input) {
     'in ${input.columns} column(s)',
   );
   final renderer = rust.getRenderer();
-  rust.registerFontFamily(renderer, 'AveriaSerifLibre', input.fontBytes);
   registerDefaultStyles(renderer);
 
   final book = rust.getArchivedBook(input.bookBytes);
