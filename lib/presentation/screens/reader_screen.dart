@@ -11,8 +11,8 @@ import '../../app/app_routes.dart';
 import '../viewmodels/reader_viewmodel.dart';
 import '../viewmodels/search_viewmodel.dart';
 import '../viewmodels/translations_viewmodel.dart';
+import '../widgets/palette_context_menu.dart';
 import '../widgets/reader_top_panel.dart';
-import '../widgets/scrubber_widget.dart';
 import '../widgets/single_page_reader.dart';
 import '../widgets/two_page_reader.dart';
 
@@ -32,14 +32,6 @@ class _ReaderScreenState extends State<ReaderScreen> {
   final ReaderLayoutEngine _layoutEngine = const ReaderLayoutEngine();
 
   final GlobalKey<ReaderTopPanelState> _topPanelKey = GlobalKey();
-
-  // Swipe-down search gesture state (full-page)
-  Offset? _startPosition;
-  bool _isVerticalDrag = false;
-  bool _hasDecidedDirection = false;
-  double _dragOffset = 0;
-  static const _directionThreshold = 10.0;
-  static const _verticalBias = 1.3;
 
   @override
   void initState() {
@@ -80,18 +72,6 @@ class _ReaderScreenState extends State<ReaderScreen> {
     );
   }
 
-  Future<void> _switchTranslation(String translationId) async {
-    final config = _lastConfig;
-    if (config == null) return;
-    await context.read<ReaderViewModel>().prepareTranslationSwitch(
-      translationId,
-    );
-    if (!mounted) return;
-    // The chip reads the session, which has just moved under it.
-    context.read<TranslationsViewModel>().refresh();
-    await _runLoad(config);
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -106,21 +86,26 @@ class _ReaderScreenState extends State<ReaderScreen> {
                 fit: StackFit.expand,
                 clipBehavior: Clip.none,
                 children: [
-                  // Base layer: reader content + scrubber below the panel
-                  Column(
-                    children: [
-                      SizedBox(height: ReaderTopPanelState.panelHeight),
-                      Expanded(
-                        child: _buildReaderContent(readerVm, searchVm),
-                      ),
-                      ScrubberWidget(
-                        currentGlobalPage: readerVm.currentGlobalPage,
-                        bookData: readerVm.bookData,
-                        onNavigate: (bookId, localPage) {
-                          readerVm.navigateTo(bookId, localPage);
-                        },
-                      ),
+                  PaletteContextMenu(
+                    center: 0,
+                    actions: [
+                      [
+                        PaletteAction(
+                          icon: Icons.search,
+                          label: 'Search',
+                          onSelected: () =>
+                              _topPanelKey.currentState?.openSearch(),
+                        ),
+                      ],
+                      [
+                        PaletteAction(
+                          icon: Icons.settings,
+                          label: 'Settings',
+                          onSelected: () => context.goToSettings(),
+                        ),
+                      ],
                     ],
+                    child: _buildReaderContent(readerVm, searchVm),
                   ),
                   // Top layer: panel paints last so pull-down overflow
                   // is visible above the reader content.
@@ -134,10 +119,6 @@ class _ReaderScreenState extends State<ReaderScreen> {
                       onResultTap: (bookId, page) {
                         readerVm.navigateTo(bookId, page);
                       },
-                      onSettingsTap: () => context.goToSettings(),
-                      onTranslationSelected: _switchTranslation,
-                      onManageTranslations: () =>
-                          context.goToManageTranslations(),
                     ),
                   ),
                 ],
@@ -215,49 +196,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
           }
         });
 
-        // Listener wraps the PageView to detect full-page vertical drags
-        return Listener(
-          onPointerDown: (event) {
-            _startPosition = event.position;
-            _isVerticalDrag = false;
-            _hasDecidedDirection = false;
-            _dragOffset = 0;
-          },
-          onPointerMove: (event) {
-            if (_startPosition == null) return;
-            if (_hasDecidedDirection) {
-              if (_isVerticalDrag) {
-                _dragOffset += event.delta.dy;
-                _topPanelKey.currentState?.handleDragUpdate(_dragOffset);
-              }
-              return;
-            }
-            final delta = event.position - _startPosition!;
-            if (delta.distance < _directionThreshold) return;
-
-            _hasDecidedDirection = true;
-            _isVerticalDrag =
-                (delta.dy.abs() * _verticalBias) > delta.dx.abs() &&
-                    delta.dy > 0;
-            if (_isVerticalDrag) {
-              setState(() {});
-            }
-          },
-          onPointerUp: (_) {
-            if (_isVerticalDrag) {
-              _topPanelKey.currentState?.handleDragEnd();
-            }
-            _startPosition = null;
-            _isVerticalDrag = false;
-            _hasDecidedDirection = false;
-            _dragOffset = 0;
-            setState(() {});
-          },
-          child: AbsorbPointer(
-            absorbing: _isVerticalDrag,
-            child: _buildPages(layout, book, readerVm),
-          ),
-        );
+        return _buildPages(layout, book, readerVm);
       },
     );
   }

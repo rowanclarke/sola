@@ -99,6 +99,7 @@ class _PaletteContextMenuState extends State<PaletteContextMenu>
   void _handleDragUpdate(DragUpdateDetails details) {
     final maxCol = (_columnCount - 1).toDouble();
     final maxRow = (_rowCount - 1).toDouble();
+    var verticalDelta = details.delta.dy;
 
     if (_closing) {
       _selection = _displaySelection;
@@ -109,15 +110,23 @@ class _PaletteContextMenuState extends State<PaletteContextMenu>
         (_selection.dx + details.delta.dx / extent * _dragGain)
             .clamp(0.0, maxCol);
 
-    if (_progress < 1) {
+    if (_controller.value < 1) {
       setState(() => _selection = Offset(nextCol, _selection.dy));
-      _controller.value =
-          (_controller.value + details.delta.dy / travel).clamp(0.0, 1.0);
-      return;
+      if (verticalDelta <= 0) {
+        _controller.value = (_controller.value + verticalDelta / travel)
+            .clamp(0.0, 1.0);
+        return;
+      }
+
+      final neededToOpen = (1 - _controller.value) * travel;
+      _controller.value = (_controller.value + verticalDelta / travel)
+          .clamp(0.0, 1.0);
+      verticalDelta -= neededToOpen;
+      if (verticalDelta <= 0) return;
     }
 
     final nextRow =
-        (_selection.dy + details.delta.dy / extent * _dragGain)
+        (_selection.dy + verticalDelta / extent * _dragGain)
             .clamp(0.0, maxRow);
     setState(() => _selection = Offset(nextCol, nextRow));
   }
@@ -163,9 +172,9 @@ class _PaletteContextMenuState extends State<PaletteContextMenu>
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onPanUpdate: _handleDragUpdate,
-      onPanEnd: _handleDragEnd,
-      onPanCancel: _close,
+      onVerticalDragUpdate: _handleDragUpdate,
+      onVerticalDragEnd: _handleDragEnd,
+      onVerticalDragCancel: _close,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final height = constraints.maxHeight;

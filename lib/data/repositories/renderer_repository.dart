@@ -24,9 +24,6 @@ const _canonicalBookOrder = [
   '3JN','JUD','REV',
 ];
 
-/// What the reader needs to know about every book up front.
-typedef BookData = ({int pageCount, String title, List<String> verseRanges});
-
 class RendererRepository {
   /// Version of the [_readManifest] payload; bump when its shape changes.
   static const _manifestVersion = 1;

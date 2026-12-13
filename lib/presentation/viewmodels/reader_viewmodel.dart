@@ -16,7 +16,6 @@ class ReaderViewModel extends ChangeNotifier {
   String? _currentCacheKey;
   PageRenderConfig? _lastConfig;
   String? _error;
-  Map<String, BookData> _bookData = {};
   RenderedTranslation? _renderedTranslation;
 
   ReaderViewModel({
@@ -33,22 +32,10 @@ class ReaderViewModel extends ChangeNotifier {
   bool get isLoading => _isLoading;
   bool get isRendering => _isRendering;
   String? get error => _error;
-  Map<String, BookData> get bookData => _bookData;
   RenderedTranslation? get renderedTranslation => _renderedTranslation;
 
   String get currentBookId =>
       _sessionRepository.currentSession.currentBookId ?? 'GEN';
-
-  int get currentGlobalPage {
-    int offset = 0;
-    for (final entry in _bookData.entries) {
-      if (entry.key == currentBookId) {
-        return offset + _currentPageIndex;
-      }
-      offset += entry.value.pageCount;
-    }
-    return 0;
-  }
 
   Future<void> loadPages(PageRenderConfig config) async {
     _lastConfig = config;
@@ -119,7 +106,6 @@ class ReaderViewModel extends ChangeNotifier {
         config: config,
       );
       _renderedTranslation = result;
-      _bookData = result.toBookData();
       return result;
     } catch (e) {
       debugPrint('[ReaderVM] Error loading pages: $e');
@@ -154,7 +140,6 @@ class ReaderViewModel extends ChangeNotifier {
     // when its file handle goes.
     _currentCacheKey = null;
     _currentPageIndex = 0;
-    _bookData = {};
     _renderedTranslation = null;
     _book = null;
     _error = null;
@@ -190,15 +175,4 @@ class ReaderViewModel extends ChangeNotifier {
       notifyListeners();
     }
   }
-}
-
-extension on RenderedTranslation {
-  Map<String, BookData> toBookData() => {
-    for (final book in books)
-      book.bookId: (
-        pageCount: book.pageCount,
-        title: book.title,
-        verseRanges: book.verseRanges,
-      ),
-  };
 }
