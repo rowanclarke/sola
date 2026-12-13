@@ -1,16 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/models/page_model.dart';
 import '../../domain/rendering/page_render_config.dart';
 import '../../domain/services/book_pages.dart';
 import '../../app/app_routes.dart';
 import '../viewmodels/reader_viewmodel.dart';
 import '../viewmodels/search_viewmodel.dart';
 import '../viewmodels/translations_viewmodel.dart';
-import '../widgets/page_view_widget.dart';
 import '../widgets/reader_top_panel.dart';
 import '../widgets/scrubber_widget.dart';
+import '../widgets/single_page_reader.dart';
 
 class ReaderScreen extends StatefulWidget {
   const ReaderScreen({super.key});
@@ -256,94 +255,20 @@ class _ReaderScreenState extends State<ReaderScreen> {
           },
           child: AbsorbPointer(
             absorbing: _isVerticalDrag,
-            child: PageView.builder(
-              key: _pageViewKey,
+            child: SinglePageReader(
+              pageViewKey: _pageViewKey,
               controller: _pageController,
-              itemCount: book.pageCount,
-              onPageChanged: (i) => readerVm.setPage(i),
-              itemBuilder: (_, i) => Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: _horizontalPadding,
-                  vertical: _verticalPadding,
-                ),
-                child: Center(
-                  child: _PageSlot(
-                    book: book,
-                    index: i,
-                    width: contentWidth,
-                    height: contentHeight,
-                  ),
-                ),
+              book: book,
+              pageSize: Size(contentWidth, contentHeight),
+              pagePadding: const EdgeInsets.symmetric(
+                horizontal: _horizontalPadding,
+                vertical: _verticalPadding,
               ),
+              onPageChanged: readerVm.setPage,
             ),
           ),
         );
       },
-    );
-  }
-}
-
-/// Holds one page for exactly as long as Flutter keeps its widget alive.
-///
-/// PageView builds the pages around the current one and disposes them once they
-/// scroll out of range. That disposal is the signal that the rendered page can
-/// go, so the slot pins its page on the way in and hands it back on the way
-/// out — [BookPages] then keeps a few of the released ones and drops the rest.
-class _PageSlot extends StatefulWidget {
-  final BookPages book;
-  final int index;
-  final double width;
-  final double height;
-
-  const _PageSlot({
-    required this.book,
-    required this.index,
-    required this.width,
-    required this.height,
-  });
-
-  @override
-  State<_PageSlot> createState() => _PageSlotState();
-}
-
-class _PageSlotState extends State<_PageSlot> {
-  late PageModel _page;
-
-  @override
-  void initState() {
-    super.initState();
-    _page = _acquire(widget.book, widget.index);
-  }
-
-  @override
-  void didUpdateWidget(_PageSlot oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.book != widget.book || oldWidget.index != widget.index) {
-      oldWidget.book.release(oldWidget.index);
-      _page = _acquire(widget.book, widget.index);
-    }
-  }
-
-  PageModel _acquire(BookPages book, int index) {
-    book.retain(index);
-    final page = book.page(index);
-    // Whichever way this page was reached, the next swipe is one either side.
-    book.prefetchAround(index);
-    return page;
-  }
-
-  @override
-  void dispose() {
-    widget.book.release(widget.index);
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return PageViewWidget(
-      page: _page,
-      width: widget.width,
-      height: widget.height,
     );
   }
 }
