@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart' show TextDecoration, TextStyle;
 import 'package:flutter/services.dart';
 import 'package:rust/rust.dart' as rust;
+import 'package:sola/domain/rendering/page_render_config.dart';
 
 const _defaultStyles = [
   (rust.Style.NORMAL, TextStyle(fontFamily: 'AveriaSerifLibre', fontSize: 16, height: 1.5, letterSpacing: 0, wordSpacing: 0)),
@@ -49,25 +50,22 @@ class RendererService {
 
   Pointer<Void> layout(
     Pointer<Void> book,
-    double width,
-    double height, {
-    int columns = 1,
-    double gutter = 0,
-  }) {
+    PageRenderConfig config,
+  ) {
     debugPrint(
-      '[RendererSvc] Layout: ${width.toInt()}x${height.toInt()} '
-      'in $columns column(s)',
+      '[RendererSvc] Layout: ${config.pageSize.width.toInt()}x'
+      '${config.pageSize.height.toInt()} in ${config.columns} column(s)',
     );
     final painter = rust.layout(
       renderer,
       book,
       rust.Dimensions(
-        width,
-        height,
-        headerHeight: height / 5,
-        dropCapPadding: 20,
-        columns: columns,
-        gutter: gutter,
+        config.pageSize.width,
+        config.pageSize.height,
+        headerHeight: config.headerHeight,
+        dropCapPadding: config.dropCapPadding,
+        columns: config.columns,
+        gutter: config.gutter,
       ),
     );
     debugPrint('[RendererSvc] Layout complete');

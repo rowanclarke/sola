@@ -6,6 +6,7 @@ import 'package:sola/core/models/search_info.dart';
 import 'package:sola/core/models/search_result.dart';
 import 'package:sola/data/repositories/search_repository.dart';
 import 'package:sola/data/repositories/session_repository.dart';
+import 'package:sola/domain/rendering/rendered_translation.dart';
 
 class SearchViewModel extends ChangeNotifier {
   final SearchRepository _searchRepository;
@@ -17,6 +18,7 @@ class SearchViewModel extends ChangeNotifier {
   bool _isModelLoading = false;
   bool _isModelReady = false;
   String? _loadedTranslationId;
+  String? _loadedRenderKey;
 
   // Debounced search state
   Timer? _debounceTimer;
@@ -56,18 +58,21 @@ class SearchViewModel extends ChangeNotifier {
   }
 
   Future<void> initSearch({
-    required List<String> bookIds,
-    required double width,
-    required double height,
+    required RenderedTranslation renderedTranslation,
   }) async {
     if (_isModelLoading) return;
 
     final currentTranslationId =
         _sessionRepository.currentSession.currentTranslationId;
+    final renderKey = renderedTranslation.config.cacheKey;
 
-    // Skip if already loaded for this exact translation
-    if (_isModelReady && _loadedTranslationId == currentTranslationId) {
-      debugPrint('[SearchVM] Search already loaded for $currentTranslationId');
+    // Skip if already loaded for this exact rendered translation.
+    if (_isModelReady &&
+        _loadedTranslationId == currentTranslationId &&
+        _loadedRenderKey == renderKey) {
+      debugPrint(
+        '[SearchVM] Search already loaded for $currentTranslationId/$renderKey',
+      );
       return;
     }
 
@@ -90,18 +95,17 @@ class SearchViewModel extends ChangeNotifier {
       await _searchRepository.init(
         model: ModelInfo.defaultModel,
         searchInfo: SearchInfo.defaultSearch,
-        translationId: currentTranslationId!,
-        bookIds: bookIds,
-        width: width,
-        height: height,
+        renderedTranslation: renderedTranslation,
       );
       _isModelReady = true;
       _loadedTranslationId = currentTranslationId;
+      _loadedRenderKey = renderKey;
       debugPrint('[SearchVM] Search ready for $currentTranslationId');
     } catch (e) {
       debugPrint('[SearchVM] Search init error: $e');
       _error = 'Failed to initialize search: $e';
       _loadedTranslationId = null;
+      _loadedRenderKey = null;
     } finally {
       _isModelLoading = false;
       notifyListeners();

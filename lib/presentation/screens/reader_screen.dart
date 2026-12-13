@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/models/page_model.dart';
+import '../../domain/rendering/page_render_config.dart';
 import '../../domain/services/book_pages.dart';
 import '../../app/app_routes.dart';
 import '../viewmodels/reader_viewmodel.dart';
@@ -60,25 +61,24 @@ class _ReaderScreenState extends State<ReaderScreen> {
     _loadTriggered = true;
     _lastWidth = width;
     _lastHeight = height;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _runLoad(width, height));
+    final config = PageRenderConfig.currentReader(width, height);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _runLoad(config));
   }
 
   /// Brings up everything that depends on the current translation, in the order
   /// the screen needs it.
-  Future<void> _runLoad(double width, double height) async {
+  Future<void> _runLoad(PageRenderConfig config) async {
     if (!mounted) return;
     final readerVm = context.read<ReaderViewModel>();
     // The book being read comes first: it is all the reader needs to paint.
     // Page counts for the rest of the translation are only wanted by the
     // scrubber, and search only afterwards, so both run behind the reader.
-    await readerVm.loadPages(width, height);
+    await readerVm.loadPages(config);
     if (!mounted) return;
-    final bookIds = await readerVm.loadAll(width, height);
-    if (!mounted) return;
+    final renderedTranslation = await readerVm.loadAll(config);
+    if (!mounted || renderedTranslation == null) return;
     context.read<SearchViewModel>().initSearch(
-      bookIds: bookIds,
-      width: width,
-      height: height,
+      renderedTranslation: renderedTranslation,
     );
   }
 
@@ -92,7 +92,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
     if (!mounted) return;
     // The chip reads the session, which has just moved under it.
     context.read<TranslationsViewModel>().refresh();
-    await _runLoad(width, height);
+    await _runLoad(PageRenderConfig.currentReader(width, height));
   }
 
   @override
