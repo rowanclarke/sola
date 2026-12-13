@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:provider/provider.dart';
 
+import '../../domain/layout/reader_layout.dart';
+import '../../domain/layout/reader_layout_engine.dart';
+import '../../domain/layout/reader_viewport.dart';
 import '../../domain/rendering/page_render_config.dart';
 import '../../domain/services/book_pages.dart';
 import '../../app/app_routes.dart';
@@ -10,6 +14,7 @@ import '../viewmodels/translations_viewmodel.dart';
 import '../widgets/reader_top_panel.dart';
 import '../widgets/scrubber_widget.dart';
 import '../widgets/single_page_reader.dart';
+import '../widgets/two_page_reader.dart';
 
 class ReaderScreen extends StatefulWidget {
   const ReaderScreen({super.key});
@@ -21,9 +26,10 @@ class ReaderScreen extends StatefulWidget {
 class _ReaderScreenState extends State<ReaderScreen> {
   PageController _pageController = PageController();
   BookPages? _lastBook;
+  ReaderLayoutMode? _lastLayoutMode;
   Key _pageViewKey = UniqueKey();
-  double? _lastWidth;
-  double? _lastHeight;
+  PageRenderConfig? _lastConfig;
+  final ReaderLayoutEngine _layoutEngine = const ReaderLayoutEngine();
 
   final GlobalKey<ReaderTopPanelState> _topPanelKey = GlobalKey();
 
@@ -34,10 +40,6 @@ class _ReaderScreenState extends State<ReaderScreen> {
   double _dragOffset = 0;
   static const _directionThreshold = 10.0;
   static const _verticalBias = 1.3;
-  static const _horizontalPadding = 48.0;
-  static const _verticalPadding = 16.0;
-
-  bool _loadTriggered = false;
 
   @override
   void initState() {
@@ -55,12 +57,9 @@ class _ReaderScreenState extends State<ReaderScreen> {
     super.dispose();
   }
 
-  void _triggerLoad(double width, double height) {
-    if (_loadTriggered) return;
-    _loadTriggered = true;
-    _lastWidth = width;
-    _lastHeight = height;
-    final config = PageRenderConfig.currentReader(width, height);
+  void _triggerLoad(PageRenderConfig config) {
+    if (_lastConfig?.cacheKey == config.cacheKey) return;
+    _lastConfig = config;
     WidgetsBinding.instance.addPostFrameCallback((_) => _runLoad(config));
   }
 
@@ -82,16 +81,15 @@ class _ReaderScreenState extends State<ReaderScreen> {
   }
 
   Future<void> _switchTranslation(String translationId) async {
-    final width = _lastWidth;
-    final height = _lastHeight;
-    if (width == null || height == null) return;
+    final config = _lastConfig;
+    if (config == null) return;
     await context.read<ReaderViewModel>().prepareTranslationSwitch(
       translationId,
     );
     if (!mounted) return;
     // The chip reads the session, which has just moved under it.
     context.read<TranslationsViewModel>().refresh();
-    await _runLoad(PageRenderConfig.currentReader(width, height));
+    await _runLoad(config);
   }
 
   @override
@@ -157,12 +155,9 @@ class _ReaderScreenState extends State<ReaderScreen> {
   ) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final contentWidth = (constraints.maxWidth - 2 * _horizontalPadding)
-            .floorToDouble();
-        final contentHeight = (constraints.maxHeight - 2 * _verticalPadding)
-            .floorToDouble();
+        final layout = _layoutFor(context, constraints.biggest);
 
-        _triggerLoad(contentWidth, contentHeight);
+        _triggerLoad(layout.renderConfig);
 
         if (readerVm.error != null) {
           return Center(
@@ -198,11 +193,12 @@ class _ReaderScreenState extends State<ReaderScreen> {
         }
 
         // Detect if a different book was opened
-        if (!identical(book, _lastBook)) {
+        if (!identical(book, _lastBook) || layout.mode != _lastLayoutMode) {
           _lastBook = book;
+          _lastLayoutMode = layout.mode;
           _pageController.dispose();
           _pageController = PageController(
-            initialPage: readerVm.currentPageIndex,
+            initialPage: _controllerPageFor(layout.mode, readerVm.currentPageIndex),
           );
           _pageViewKey = UniqueKey();
         }
@@ -210,8 +206,12 @@ class _ReaderScreenState extends State<ReaderScreen> {
         // Handle same-book page jump (navigateTo or search result tap)
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted || !_pageController.hasClients) return;
-          if (_pageController.page?.round() != readerVm.currentPageIndex) {
-            _pageController.jumpToPage(readerVm.currentPageIndex);
+          final controllerPage = _controllerPageFor(
+            layout.mode,
+            readerVm.currentPageIndex,
+          );
+          if (_pageController.page?.round() != controllerPage) {
+            _pageController.jumpToPage(controllerPage);
           }
         });
 
@@ -255,20 +255,56 @@ class _ReaderScreenState extends State<ReaderScreen> {
           },
           child: AbsorbPointer(
             absorbing: _isVerticalDrag,
-            child: SinglePageReader(
-              pageViewKey: _pageViewKey,
-              controller: _pageController,
-              book: book,
-              pageSize: Size(contentWidth, contentHeight),
-              pagePadding: const EdgeInsets.symmetric(
-                horizontal: _horizontalPadding,
-                vertical: _verticalPadding,
-              ),
-              onPageChanged: readerVm.setPage,
-            ),
+            child: _buildPages(layout, book, readerVm),
           ),
         );
       },
+    );
+  }
+
+  ReaderLayout _layoutFor(BuildContext context, Size contentSize) {
+    final view = View.of(context);
+    final media = MediaQuery.of(context);
+    return _layoutEngine.choose(
+      viewport: ReaderViewport(
+        displaySize: view.display.size,
+        contentSize: contentSize,
+        safePadding: media.viewPadding,
+        followsOrientation: defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS,
+      ),
+      currentMode: _lastLayoutMode,
+    );
+  }
+
+  int _controllerPageFor(ReaderLayoutMode mode, int pageIndex) {
+    return mode == ReaderLayoutMode.twoPage ? pageIndex ~/ 2 : pageIndex;
+  }
+
+  Widget _buildPages(
+    ReaderLayout layout,
+    BookPages book,
+    ReaderViewModel readerVm,
+  ) {
+    const padding = EdgeInsets.zero;
+    if (layout.mode == ReaderLayoutMode.twoPage) {
+      return TwoPageReader(
+        pageViewKey: _pageViewKey,
+        controller: _pageController,
+        book: book,
+        pageSize: layout.pageSize,
+        pageGap: ReaderLayoutEngine.pageGap,
+        pagePadding: padding,
+        onPageChanged: readerVm.setPage,
+      );
+    }
+    return SinglePageReader(
+      pageViewKey: _pageViewKey,
+      controller: _pageController,
+      book: book,
+      pageSize: layout.pageSize,
+      pagePadding: padding,
+      onPageChanged: readerVm.setPage,
     );
   }
 }
