@@ -53,11 +53,11 @@ class _PaletteContextMenuState extends State<PaletteContextMenu>
   late Offset _selection = _initialSelection;
   bool _closing = false;
 
-  int get _rowCount => widget.actions.length;
+  int get _columnCount => widget.actions.length;
 
-  int get _columnCount => widget.actions.fold<int>(
+  int get _rowCount => widget.actions.fold<int>(
     0,
-    (max, row) => row.length > max ? row.length : max,
+    (max, column) => column.length > max ? column.length : max,
   );
 
   int get _center {
@@ -139,8 +139,8 @@ class _PaletteContextMenuState extends State<PaletteContextMenu>
 
     final row = _selection.dy.round().clamp(0, _rowCount - 1);
     final col = _selection.dx.round().clamp(0, _columnCount - 1);
-    final rowActions = widget.actions[row];
-    final action = col < rowActions.length ? rowActions[col] : null;
+    final colActions = widget.actions[col];
+    final action = row < colActions.length ? colActions[row] : null;
 
     _close();
     action?.onSelected();
@@ -165,16 +165,16 @@ class _PaletteContextMenuState extends State<PaletteContextMenu>
     final selectedRow = selection.dy.round();
     final selectedCol = selection.dx.round();
     final cells = <_Cell>[
-      for (var row = 0; row < widget.actions.length; row++)
-        for (var col = 0; col < widget.actions[row].length; col++)
-          _Cell(row, col, widget.actions[row][col]),
+      for (var col = 0; col < widget.actions.length; col++)
+        for (var row = 0; row < widget.actions[col].length; row++)
+          _Cell(row, col, widget.actions[col][row]),
     ];
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onVerticalDragUpdate: _handleDragUpdate,
-      onVerticalDragEnd: _handleDragEnd,
-      onVerticalDragCancel: _close,
+      onPanUpdate: _handleDragUpdate,
+      onPanEnd: _handleDragEnd,
+      onPanCancel: _close,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final height = constraints.maxHeight;
