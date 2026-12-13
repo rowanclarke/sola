@@ -6,26 +6,24 @@ import 'package:sola/core/models/search_info.dart';
 import 'package:sola/core/models/search_result.dart';
 import 'package:sola/data/repositories/search_repository.dart';
 import 'package:sola/data/repositories/session_repository.dart';
+import 'package:sola/domain/rendering/rendered_translation.dart';
 
 class SearchViewModel extends ChangeNotifier {
   final SearchRepository _searchRepository;
   final SessionRepository _sessionRepository;
 
-  double dragOffset = 0.0;
   List<SearchResult> _results = [];
   String? _error;
   bool _isModelLoading = false;
   bool _isModelReady = false;
   String? _loadedTranslationId;
+  String? _loadedRenderKey;
 
   // Debounced search state
   Timer? _debounceTimer;
   bool _isSearching = false;
   int _queryVersion = 0;
 
-  static const double startDescent = -50.0;
-  static const double triggerThreshold = 125.0;
-  static const double maxDescent = 150.0;
   static const _debounceDuration = Duration(milliseconds: 400);
 
   /// How many rows the results panel shows.
@@ -43,31 +41,22 @@ class SearchViewModel extends ChangeNotifier {
   bool get isModelReady => _isModelReady;
   bool get isSearching => _isSearching;
 
-  void handleDragUpdate(double deltaY) {
-    dragOffset = (dragOffset + deltaY).clamp(0, maxDescent);
-    notifyListeners();
-  }
-
-  bool handleDragEnd() {
-    final triggered = dragOffset >= triggerThreshold;
-    dragOffset = 0;
-    notifyListeners();
-    return triggered;
-  }
-
   Future<void> initSearch({
-    required List<String> bookIds,
-    required double width,
-    required double height,
+    required RenderedTranslation renderedTranslation,
   }) async {
     if (_isModelLoading) return;
 
     final currentTranslationId =
         _sessionRepository.currentSession.currentTranslationId;
+    final renderKey = renderedTranslation.config.cacheKey;
 
-    // Skip if already loaded for this exact translation
-    if (_isModelReady && _loadedTranslationId == currentTranslationId) {
-      debugPrint('[SearchVM] Search already loaded for $currentTranslationId');
+    // Skip if already loaded for this exact rendered translation.
+    if (_isModelReady &&
+        _loadedTranslationId == currentTranslationId &&
+        _loadedRenderKey == renderKey) {
+      debugPrint(
+        '[SearchVM] Search already loaded for $currentTranslationId/$renderKey',
+      );
       return;
     }
 
@@ -90,18 +79,17 @@ class SearchViewModel extends ChangeNotifier {
       await _searchRepository.init(
         model: ModelInfo.defaultModel,
         searchInfo: SearchInfo.defaultSearch,
-        translationId: currentTranslationId!,
-        bookIds: bookIds,
-        width: width,
-        height: height,
+        renderedTranslation: renderedTranslation,
       );
       _isModelReady = true;
       _loadedTranslationId = currentTranslationId;
+      _loadedRenderKey = renderKey;
       debugPrint('[SearchVM] Search ready for $currentTranslationId');
     } catch (e) {
       debugPrint('[SearchVM] Search init error: $e');
       _error = 'Failed to initialize search: $e';
       _loadedTranslationId = null;
+      _loadedRenderKey = null;
     } finally {
       _isModelLoading = false;
       notifyListeners();

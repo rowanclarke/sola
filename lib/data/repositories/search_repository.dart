@@ -1,11 +1,10 @@
-import 'dart:typed_data';
-
 import 'package:flutter/foundation.dart';
 import 'package:rust/rust.dart' as rust;
 import 'package:sola/core/models/index.dart';
 import 'package:sola/core/models/model_info.dart';
 import 'package:sola/core/models/search_info.dart';
 import 'package:sola/core/models/search_result.dart';
+import 'package:sola/domain/rendering/rendered_translation.dart';
 import 'package:sola/domain/services/file_service.dart';
 import 'package:sola/domain/services/model_service.dart';
 import 'package:sola/domain/services/search_isolate.dart';
@@ -34,24 +33,18 @@ class SearchRepository {
   Future<void> init({
     required ModelInfo model,
     required SearchInfo searchInfo,
-    required String translationId,
-    required List<String> bookIds,
-    required double width,
-    required double height,
+    required RenderedTranslation renderedTranslation,
   }) async {
-    debugPrint('[SearchRepo] Initializing search...');
+    debugPrint(
+      '[SearchRepo] Initializing search for '
+      '${renderedTranslation.translationId}/${renderedTranslation.config.cacheKey}...',
+    );
 
     // Reference search comes straight out of the rendered output, so bring it
     // up first — it is ready while the model is still downloading.
-    final indicesBytesList = <Uint8List>[];
-    for (final bookId in bookIds) {
-      final dir = 'rendered/$translationId/$bookId-${width.toInt()}-${height.toInt()}';
-      try {
-        indicesBytesList.add(await _fileService.readBytes('$dir/indices'));
-      } catch (e) {
-        debugPrint('[SearchRepo] Skipping indices for $bookId: $e');
-      }
-    }
+    final indicesBytesList = [
+      for (final book in renderedTranslation.books) book.indicesBytes,
+    ];
     _references = rust.ReferenceIndex.build(indicesBytesList);
     debugPrint('[SearchRepo] Reference index ready (${indicesBytesList.length} books)');
 

@@ -1,6 +1,5 @@
 import 'dart:collection';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +9,8 @@ import 'package:sola/domain/services/book_pages.dart';
 import 'package:sola/domain/services/file_service.dart';
 import 'package:sola/domain/services/render_isolate.dart';
 import 'package:sola/domain/services/renderer_service.dart';
+import 'package:sola/domain/rendering/page_render_config.dart';
+import 'package:sola/domain/rendering/rendered_translation.dart';
 
 const _canonicalBookOrder = [
   'GEN','EXO','LEV','NUM','DEU','JOS','JDG','RUT',
@@ -22,10 +23,6 @@ const _canonicalBookOrder = [
   'TIT','PHM','HEB','JAS','1PE','2PE','1JN','2JN',
   '3JN','JUD','REV',
 ];
-
-/// What the reader needs to know about every book up front: enough to size the
-/// scrubber and label it, and nothing that requires touching a `pages` file.
-typedef BookData = ({int pageCount, String title, List<String> verseRanges});
 
 class RendererRepository {
   /// Version of the [_readManifest] payload; bump when its shape changes.
@@ -40,14 +37,6 @@ class RendererRepository {
   final RendererService _rendererService;
   final BibleRepository _bibleRepository;
 
-  /// Number of equal-width body columns each page is laid out in. Part of the
-  /// on-disk key: the same page size rendered at a different column count is a
-  /// different layout, so it must not reuse the cached pages.
-  final int columns;
-
-  /// Horizontal space between adjacent columns.
-  final double gutter;
-
   /// Open books, least recently used first.
   final LinkedHashMap<String, BookPages> _openBooks = LinkedHashMap();
 
@@ -55,22 +44,18 @@ class RendererRepository {
     required FileService fileService,
     required RendererService rendererService,
     required BibleRepository bibleRepository,
-    this.columns = 1,
-    this.gutter = 0,
   }) : _fileService = fileService,
        _rendererService = rendererService,
        _bibleRepository = bibleRepository;
 
-  /// Layout key shared by every rendered path, so a change of page size *or*
-  /// column count lands in its own directory.
-  String _layoutKey(double width, double height) =>
-      '${width.toInt()}-${height.toInt()}-$columns';
+  String _bookDir(
+    String translationId,
+    String bookId,
+    PageRenderConfig config,
+  ) => 'rendered/$translationId/$bookId-${config.cacheKey}';
 
-  String _bookDir(String translationId, String bookId, double width, double height) =>
-      'rendered/$translationId/$bookId-${_layoutKey(width, height)}';
-
-  String _manifestPath(String translationId, double width, double height) =>
-      'rendered/$translationId/manifest-${_layoutKey(width, height)}.json';
+  String _manifestPath(String translationId, PageRenderConfig config) =>
+      'rendered/$translationId/manifest-${config.cacheKey}.json';
 
   /// Lays a book out and writes it to disk, unless that has already been done.
   ///
@@ -80,11 +65,10 @@ class RendererRepository {
   Future<String> _renderBook(
     String translationId,
     String bookId,
-    double width,
-    double height, [
+    PageRenderConfig config, [
     Uint8List? bytes,
   ]) async {
-    final dir = _bookDir(translationId, bookId, width, height);
+    final dir = _bookDir(translationId, bookId, config);
 
     if (await _fileService.fileExists('$dir/page_offsets')) {
       debugPrint('[RendererRepo] Disk cache hit: $dir');
@@ -92,8 +76,9 @@ class RendererRepository {
     }
 
     debugPrint(
-      '[RendererRepo] Rendering $bookId at ${width.toInt()}x${height.toInt()} '
-      'in $columns column(s)',
+      '[RendererRepo] Rendering $bookId at '
+      '${config.pageSize.width.toInt()}x${config.pageSize.height.toInt()} '
+      'in ${config.columns} column(s)',
     );
     // Gather inputs on main isolate
     final bookBytes =
@@ -104,7 +89,7 @@ class RendererRepository {
         );
     final fontData = await rootBundle.load(
       // TODO cache fonts
-      'assets/fonts/AveriaSerifLibre-Regular.ttf',
+      config.style.fontAsset,
     );
 
     // Run heavy rendering on background isolate
@@ -113,10 +98,7 @@ class RendererRepository {
       RenderInput(
         bookBytes: bookBytes,
         fontBytes: fontData.buffer.asUint8List(),
-        width: width,
-        height: height,
-        columns: columns,
-        gutter: gutter,
+        config: config,
       ),
     );
 
@@ -139,10 +121,9 @@ class RendererRepository {
   Future<BookPages> openBook({
     required String translationId,
     required String bookId,
-    required double width,
-    required double height,
+    required PageRenderConfig config,
   }) async {
-    final key = '$translationId/$bookId-${_layoutKey(width, height)}';
+    final key = '$translationId/$bookId-${config.cacheKey}';
 
     final open = _openBooks.remove(key);
     if (open != null && !open.isClosed) {
@@ -151,7 +132,7 @@ class RendererRepository {
       return open;
     }
 
-    final dir = await _renderBook(translationId, bookId, width, height);
+    final dir = await _renderBook(translationId, bookId, config);
     final book = await BookPages.open(
       pagesPath: _fileService.resolve('$dir/pages'),
       offsets: await _fileService.readBytes('$dir/page_offsets'),
@@ -184,25 +165,24 @@ class RendererRepository {
   ///
   /// The per-book totals are cached in one manifest so a warm start reads a
   /// single small file instead of reopening every book's output.
-  Future<Map<String, BookData>> renderAll({
+  Future<RenderedTranslation> renderAll({
     required String translationId,
-    required double width,
-    required double height,
+    required PageRenderConfig config,
   }) async {
     final bookIds = await availableBooks(translationId);
 
-    final cached = await _readManifest(translationId, width, height, bookIds);
+    final cached = await _readManifest(translationId, config, bookIds);
     if (cached != null) {
-      debugPrint('[RendererRepo] Manifest hit: ${cached.length} books');
+      debugPrint('[RendererRepo] Manifest hit: ${cached.books.length} books');
       return cached;
     }
 
     // No manifest: make sure every book is rendered, then read back the totals.
     // Book bytes are fetched per book so a translation that is already rendered
     // never loads them at all.
-    final result = <String, BookData>{};
+    final books = <RenderedBookInfo>[];
     for (final bookId in bookIds) {
-      final dir = await _renderBook(translationId, bookId, width, height);
+      final dir = await _renderBook(translationId, bookId, config);
 
       final offsets = await _fileService.readBytes('$dir/page_offsets');
       final pageCount = PageIndex.parse(offsets).pageCount;
@@ -218,19 +198,26 @@ class RendererRepository {
         verseRanges = List.filled(pageCount, '');
       }
 
-      result[bookId] = (
+      books.add(RenderedBookInfo(
+        bookId: bookId,
         pageCount: pageCount,
         title: title,
         verseRanges: verseRanges,
-      );
+        indicesBytes: indicesBytes,
+      ));
     }
 
     // The serialized USFM is only an input to rendering; nothing reads it once
     // the pages are on disk.
     _bibleRepository.invalidateCache();
 
-    await _writeManifest(translationId, width, height, result);
-    return result;
+    final rendered = RenderedTranslation(
+      translationId: translationId,
+      config: config,
+      books: books,
+    );
+    await _writeManifest(rendered);
+    return rendered;
   }
 
   List<String> _inCanonicalOrder(List<String> bookIds) {
@@ -243,13 +230,12 @@ class RendererRepository {
 
   /// The cached per-book totals, or null when there is no usable manifest for
   /// exactly [bookIds] — in which case the caller rebuilds it.
-  Future<Map<String, BookData>?> _readManifest(
+  Future<RenderedTranslation?> _readManifest(
     String translationId,
-    double width,
-    double height,
+    PageRenderConfig config,
     List<String> bookIds,
   ) async {
-    final path = _manifestPath(translationId, width, height);
+    final path = _manifestPath(translationId, config);
     if (!await _fileService.fileExists(path)) return null;
     try {
       final decoded = json.decode(await _fileService.readFile(path));
@@ -258,48 +244,52 @@ class RendererRepository {
       final books = decoded['books'];
       if (books is! List) return null;
 
-      final result = <String, BookData>{};
+      final result = <RenderedBookInfo>[];
       for (final book in books) {
-        result[book['id'] as String] = (
+        final bookId = book['id'] as String;
+        final dir = _bookDir(translationId, bookId, config);
+        result.add(RenderedBookInfo(
+          bookId: bookId,
           pageCount: book['pageCount'] as int,
           title: book['title'] as String,
           verseRanges: (book['verseRanges'] as List).cast<String>(),
-        );
+          indicesBytes: await _fileService.readBytes('$dir/indices'),
+        ));
       }
       // A manifest for a different set of books says nothing about this one.
-      if (result.length != bookIds.length ||
-          !bookIds.every(result.containsKey)) {
+      final resultIds = {for (final book in result) book.bookId};
+      if (resultIds.length != bookIds.length ||
+          !bookIds.every(resultIds.contains)) {
         return null;
       }
-      return result;
+      return RenderedTranslation(
+        translationId: translationId,
+        config: config,
+        books: result,
+      );
     } catch (e) {
       debugPrint('[RendererRepo] Ignoring unreadable manifest: $e');
       return null;
     }
   }
 
-  Future<void> _writeManifest(
-    String translationId,
-    double width,
-    double height,
-    Map<String, BookData> books,
-  ) async {
+  Future<void> _writeManifest(RenderedTranslation rendered) async {
     await _fileService.writeFile(
-      _manifestPath(translationId, width, height),
+      _manifestPath(rendered.translationId, rendered.config),
       json.encode({
         'version': _manifestVersion,
         'books': [
-          for (final entry in books.entries)
+          for (final book in rendered.books)
             {
-              'id': entry.key,
-              'title': entry.value.title,
-              'pageCount': entry.value.pageCount,
-              'verseRanges': entry.value.verseRanges,
+              'id': book.bookId,
+              'title': book.title,
+              'pageCount': book.pageCount,
+              'verseRanges': book.verseRanges,
             },
         ],
       }),
     );
-    debugPrint('[RendererRepo] Manifest written for ${books.length} books');
+    debugPrint('[RendererRepo] Manifest written for ${rendered.books.length} books');
   }
 
   Future<void> invalidateCache() async {

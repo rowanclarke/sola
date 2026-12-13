@@ -1,15 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/models/page_model.dart';
+import '../../domain/layout/reader_layout.dart';
+import '../../domain/layout/reader_layout_engine.dart';
+import '../../domain/layout/reader_viewport.dart';
+import '../../domain/rendering/page_render_config.dart';
 import '../../domain/services/book_pages.dart';
 import '../../app/app_routes.dart';
 import '../viewmodels/reader_viewmodel.dart';
 import '../viewmodels/search_viewmodel.dart';
 import '../viewmodels/translations_viewmodel.dart';
-import '../widgets/page_view_widget.dart';
+import '../widgets/palette_context_menu.dart';
 import '../widgets/reader_top_panel.dart';
-import '../widgets/scrubber_widget.dart';
+import '../widgets/single_page_reader.dart';
+import '../widgets/two_page_reader.dart';
 
 class ReaderScreen extends StatefulWidget {
   const ReaderScreen({super.key});
@@ -21,23 +26,12 @@ class ReaderScreen extends StatefulWidget {
 class _ReaderScreenState extends State<ReaderScreen> {
   PageController _pageController = PageController();
   BookPages? _lastBook;
+  ReaderLayoutMode? _lastLayoutMode;
   Key _pageViewKey = UniqueKey();
-  double? _lastWidth;
-  double? _lastHeight;
+  PageRenderConfig? _lastConfig;
+  final ReaderLayoutEngine _layoutEngine = const ReaderLayoutEngine();
 
   final GlobalKey<ReaderTopPanelState> _topPanelKey = GlobalKey();
-
-  // Swipe-down search gesture state (full-page)
-  Offset? _startPosition;
-  bool _isVerticalDrag = false;
-  bool _hasDecidedDirection = false;
-  double _dragOffset = 0;
-  static const _directionThreshold = 10.0;
-  static const _verticalBias = 1.3;
-  static const _horizontalPadding = 48.0;
-  static const _verticalPadding = 16.0;
-
-  bool _loadTriggered = false;
 
   @override
   void initState() {
@@ -55,44 +49,27 @@ class _ReaderScreenState extends State<ReaderScreen> {
     super.dispose();
   }
 
-  void _triggerLoad(double width, double height) {
-    if (_loadTriggered) return;
-    _loadTriggered = true;
-    _lastWidth = width;
-    _lastHeight = height;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _runLoad(width, height));
+  void _triggerLoad(PageRenderConfig config) {
+    if (_lastConfig?.cacheKey == config.cacheKey) return;
+    _lastConfig = config;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _runLoad(config));
   }
 
   /// Brings up everything that depends on the current translation, in the order
   /// the screen needs it.
-  Future<void> _runLoad(double width, double height) async {
+  Future<void> _runLoad(PageRenderConfig config) async {
     if (!mounted) return;
     final readerVm = context.read<ReaderViewModel>();
     // The book being read comes first: it is all the reader needs to paint.
     // Page counts for the rest of the translation are only wanted by the
     // scrubber, and search only afterwards, so both run behind the reader.
-    await readerVm.loadPages(width, height);
+    await readerVm.loadPages(config);
     if (!mounted) return;
-    final bookIds = await readerVm.loadAll(width, height);
-    if (!mounted) return;
+    final renderedTranslation = await readerVm.loadAll(config);
+    if (!mounted || renderedTranslation == null) return;
     context.read<SearchViewModel>().initSearch(
-      bookIds: bookIds,
-      width: width,
-      height: height,
+      renderedTranslation: renderedTranslation,
     );
-  }
-
-  Future<void> _switchTranslation(String translationId) async {
-    final width = _lastWidth;
-    final height = _lastHeight;
-    if (width == null || height == null) return;
-    await context.read<ReaderViewModel>().prepareTranslationSwitch(
-      translationId,
-    );
-    if (!mounted) return;
-    // The chip reads the session, which has just moved under it.
-    context.read<TranslationsViewModel>().refresh();
-    await _runLoad(width, height);
   }
 
   @override
@@ -109,21 +86,26 @@ class _ReaderScreenState extends State<ReaderScreen> {
                 fit: StackFit.expand,
                 clipBehavior: Clip.none,
                 children: [
-                  // Base layer: reader content + scrubber below the panel
-                  Column(
-                    children: [
-                      SizedBox(height: ReaderTopPanelState.panelHeight),
-                      Expanded(
-                        child: _buildReaderContent(readerVm, searchVm),
-                      ),
-                      ScrubberWidget(
-                        currentGlobalPage: readerVm.currentGlobalPage,
-                        bookData: readerVm.bookData,
-                        onNavigate: (bookId, localPage) {
-                          readerVm.navigateTo(bookId, localPage);
-                        },
-                      ),
+                  PaletteContextMenu(
+                    center: 0,
+                    actions: [
+                      [
+                        PaletteAction(
+                          icon: Icons.search,
+                          label: 'Search',
+                          onSelected: () =>
+                              _topPanelKey.currentState?.openSearch(),
+                        ),
+                      ],
+                      [
+                        PaletteAction(
+                          icon: Icons.settings,
+                          label: 'Settings',
+                          onSelected: () => context.goToSettings(),
+                        ),
+                      ],
                     ],
+                    child: _buildReaderContent(readerVm, searchVm),
                   ),
                   // Top layer: panel paints last so pull-down overflow
                   // is visible above the reader content.
@@ -137,10 +119,6 @@ class _ReaderScreenState extends State<ReaderScreen> {
                       onResultTap: (bookId, page) {
                         readerVm.navigateTo(bookId, page);
                       },
-                      onSettingsTap: () => context.goToSettings(),
-                      onTranslationSelected: _switchTranslation,
-                      onManageTranslations: () =>
-                          context.goToManageTranslations(),
                     ),
                   ),
                 ],
@@ -158,12 +136,9 @@ class _ReaderScreenState extends State<ReaderScreen> {
   ) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final contentWidth = (constraints.maxWidth - 2 * _horizontalPadding)
-            .floorToDouble();
-        final contentHeight = (constraints.maxHeight - 2 * _verticalPadding)
-            .floorToDouble();
+        final layout = _layoutFor(context, constraints.biggest);
 
-        _triggerLoad(contentWidth, contentHeight);
+        _triggerLoad(layout.renderConfig);
 
         if (readerVm.error != null) {
           return Center(
@@ -199,11 +174,12 @@ class _ReaderScreenState extends State<ReaderScreen> {
         }
 
         // Detect if a different book was opened
-        if (!identical(book, _lastBook)) {
+        if (!identical(book, _lastBook) || layout.mode != _lastLayoutMode) {
           _lastBook = book;
+          _lastLayoutMode = layout.mode;
           _pageController.dispose();
           _pageController = PageController(
-            initialPage: readerVm.currentPageIndex,
+            initialPage: _controllerPageFor(layout.mode, readerVm.currentPageIndex),
           );
           _pageViewKey = UniqueKey();
         }
@@ -211,139 +187,63 @@ class _ReaderScreenState extends State<ReaderScreen> {
         // Handle same-book page jump (navigateTo or search result tap)
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted || !_pageController.hasClients) return;
-          if (_pageController.page?.round() != readerVm.currentPageIndex) {
-            _pageController.jumpToPage(readerVm.currentPageIndex);
+          final controllerPage = _controllerPageFor(
+            layout.mode,
+            readerVm.currentPageIndex,
+          );
+          if (_pageController.page?.round() != controllerPage) {
+            _pageController.jumpToPage(controllerPage);
           }
         });
 
-        // Listener wraps the PageView to detect full-page vertical drags
-        return Listener(
-          onPointerDown: (event) {
-            _startPosition = event.position;
-            _isVerticalDrag = false;
-            _hasDecidedDirection = false;
-            _dragOffset = 0;
-          },
-          onPointerMove: (event) {
-            if (_startPosition == null) return;
-            if (_hasDecidedDirection) {
-              if (_isVerticalDrag) {
-                _dragOffset += event.delta.dy;
-                _topPanelKey.currentState?.handleDragUpdate(_dragOffset);
-              }
-              return;
-            }
-            final delta = event.position - _startPosition!;
-            if (delta.distance < _directionThreshold) return;
-
-            _hasDecidedDirection = true;
-            _isVerticalDrag =
-                (delta.dy.abs() * _verticalBias) > delta.dx.abs() &&
-                    delta.dy > 0;
-            if (_isVerticalDrag) {
-              setState(() {});
-            }
-          },
-          onPointerUp: (_) {
-            if (_isVerticalDrag) {
-              _topPanelKey.currentState?.handleDragEnd();
-            }
-            _startPosition = null;
-            _isVerticalDrag = false;
-            _hasDecidedDirection = false;
-            _dragOffset = 0;
-            setState(() {});
-          },
-          child: AbsorbPointer(
-            absorbing: _isVerticalDrag,
-            child: PageView.builder(
-              key: _pageViewKey,
-              controller: _pageController,
-              itemCount: book.pageCount,
-              onPageChanged: (i) => readerVm.setPage(i),
-              itemBuilder: (_, i) => Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: _horizontalPadding,
-                  vertical: _verticalPadding,
-                ),
-                child: Center(
-                  child: _PageSlot(
-                    book: book,
-                    index: i,
-                    width: contentWidth,
-                    height: contentHeight,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
+        return _buildPages(layout, book, readerVm);
       },
     );
   }
-}
 
-/// Holds one page for exactly as long as Flutter keeps its widget alive.
-///
-/// PageView builds the pages around the current one and disposes them once they
-/// scroll out of range. That disposal is the signal that the rendered page can
-/// go, so the slot pins its page on the way in and hands it back on the way
-/// out — [BookPages] then keeps a few of the released ones and drops the rest.
-class _PageSlot extends StatefulWidget {
-  final BookPages book;
-  final int index;
-  final double width;
-  final double height;
-
-  const _PageSlot({
-    required this.book,
-    required this.index,
-    required this.width,
-    required this.height,
-  });
-
-  @override
-  State<_PageSlot> createState() => _PageSlotState();
-}
-
-class _PageSlotState extends State<_PageSlot> {
-  late PageModel _page;
-
-  @override
-  void initState() {
-    super.initState();
-    _page = _acquire(widget.book, widget.index);
+  ReaderLayout _layoutFor(BuildContext context, Size contentSize) {
+    final view = View.of(context);
+    final media = MediaQuery.of(context);
+    return _layoutEngine.choose(
+      viewport: ReaderViewport(
+        displaySize: view.display.size,
+        contentSize: contentSize,
+        safePadding: media.viewPadding,
+        followsOrientation: defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS,
+      ),
+      currentMode: _lastLayoutMode,
+    );
   }
 
-  @override
-  void didUpdateWidget(_PageSlot oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.book != widget.book || oldWidget.index != widget.index) {
-      oldWidget.book.release(oldWidget.index);
-      _page = _acquire(widget.book, widget.index);
+  int _controllerPageFor(ReaderLayoutMode mode, int pageIndex) {
+    return mode == ReaderLayoutMode.twoPage ? pageIndex ~/ 2 : pageIndex;
+  }
+
+  Widget _buildPages(
+    ReaderLayout layout,
+    BookPages book,
+    ReaderViewModel readerVm,
+  ) {
+    const padding = EdgeInsets.zero;
+    if (layout.mode == ReaderLayoutMode.twoPage) {
+      return TwoPageReader(
+        pageViewKey: _pageViewKey,
+        controller: _pageController,
+        book: book,
+        pageSize: layout.pageSize,
+        pageGap: ReaderLayoutEngine.pageGap,
+        pagePadding: padding,
+        onPageChanged: readerVm.setPage,
+      );
     }
-  }
-
-  PageModel _acquire(BookPages book, int index) {
-    book.retain(index);
-    final page = book.page(index);
-    // Whichever way this page was reached, the next swipe is one either side.
-    book.prefetchAround(index);
-    return page;
-  }
-
-  @override
-  void dispose() {
-    widget.book.release(widget.index);
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return PageViewWidget(
-      page: _page,
-      width: widget.width,
-      height: widget.height,
+    return SinglePageReader(
+      pageViewKey: _pageViewKey,
+      controller: _pageController,
+      book: book,
+      pageSize: layout.pageSize,
+      pagePadding: padding,
+      onPageChanged: readerVm.setPage,
     );
   }
 }

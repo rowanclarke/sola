@@ -12,7 +12,6 @@ const _mid = Color(0xFF71717a);
 const _bg = Color(0xFFFAFAFA);
 const _line = Color(0xFFE4E4E7);
 const _card = Colors.white;
-const _sepia = Color(0xFFF5E9D0);
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -22,12 +21,6 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  // Typography and theme are laid out but not wired to anything yet, so their
-  // state lives here rather than in the session.
-  double _textSize = 2;
-  double _lineSpacing = 1;
-  int _themeIndex = 0;
-
   @override
   void initState() {
     super.initState();
@@ -51,8 +44,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 children: [
                   _buildTranslationCard(),
-                  _buildTypographyCard(),
-                  _buildThemeCard(),
                   _buildHelpCard(),
                   _buildDeveloperCard(),
                 ],
@@ -142,121 +133,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return '${translation.langEn} · ${translation.domain}';
   }
 
-  // --------------- typography (visual only) ---------------
-
-  Widget _buildTypographyCard() {
-    return SettingsCard(
-      label: 'Typography',
-      children: [
-        const SettingsRow(
-          title: 'Fonts per script',
-          subtitle: '5 scripts configured',
-          showChevron: true,
-        ),
-        _buildSliderRow(
-          title: 'Text size',
-          marker: 'L',
-          value: _textSize,
-          onChanged: (v) => setState(() => _textSize = v),
-        ),
-        _buildSliderRow(
-          title: 'Line spacing',
-          marker: 'M',
-          value: _lineSpacing,
-          onChanged: (v) => setState(() => _lineSpacing = v),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSliderRow({
-    required String title,
-    required String marker,
-    required double value,
-    required ValueChanged<double> onChanged,
-  }) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-      decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: _line, width: 0.5)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(fontSize: 15, color: _ink),
-                ),
-              ),
-              Text(
-                marker,
-                style: const TextStyle(fontSize: 12, color: _mid),
-              ),
-            ],
-          ),
-          SliderTheme(
-            data: SliderThemeData(
-              trackHeight: 2,
-              activeTrackColor: _ink,
-              inactiveTrackColor: _line,
-              thumbColor: _ink,
-              activeTickMarkColor: _ink,
-              inactiveTickMarkColor: _line,
-              overlayShape: SliderComponentShape.noOverlay,
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
-            ),
-            child: Slider(
-              value: value,
-              min: 0,
-              max: 3,
-              divisions: 3,
-              onChanged: onChanged,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // --------------- reading theme (visual only) ---------------
-
-  Widget _buildThemeCard() {
-    const options = [
-      ('Light', Colors.white, _ink),
-      ('Sepia', _sepia, _ink),
-      ('Dark', _ink, Colors.white),
-    ];
-
-    return SettingsCard(
-      label: 'Reading theme',
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-          child: Row(
-            children: [
-              for (var i = 0; i < options.length; i++) ...[
-                if (i > 0) const SizedBox(width: 10),
-                Expanded(
-                  child: _ThemeChip(
-                    label: options[i].$1,
-                    background: options[i].$2,
-                    foreground: options[i].$3,
-                    isSelected: _themeIndex == i,
-                    onTap: () => setState(() => _themeIndex = i),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  // --------------- help (visual only) ---------------
+  // --------------- help ---------------
 
   Widget _buildHelpCard() {
     return const SettingsCard(
@@ -485,57 +362,6 @@ class _OutlinedAction extends StatelessWidget {
         child: Text(
           label,
           style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-        ),
-      ),
-    );
-  }
-}
-
-class _ThemeChip extends StatelessWidget {
-  final String label;
-  final Color background;
-  final Color foreground;
-  final bool isSelected;
-  final VoidCallback onTap;
-
-  const _ThemeChip({
-    required this.label,
-    required this.background,
-    required this.foreground,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        decoration: BoxDecoration(
-          color: background,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: isSelected ? _ink : _line,
-            width: isSelected ? 1.5 : 1,
-          ),
-        ),
-        child: Column(
-          children: [
-            Container(
-              width: 34,
-              height: 22,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(4),
-                border: Border.all(color: foreground.withAlpha(90)),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              label,
-              style: TextStyle(fontSize: 13, color: foreground),
-            ),
-          ],
         ),
       ),
     );

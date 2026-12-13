@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:sola/data/repositories/renderer_repository.dart';
 import 'package:sola/data/repositories/session_repository.dart';
+import 'package:sola/domain/rendering/page_render_config.dart';
+import 'package:sola/domain/rendering/rendered_translation.dart';
 import 'package:sola/domain/services/book_pages.dart';
 
 class ReaderViewModel extends ChangeNotifier {
@@ -12,10 +14,9 @@ class ReaderViewModel extends ChangeNotifier {
   bool _isLoading = false;
   bool _isRendering = false;
   String? _currentCacheKey;
+  PageRenderConfig? _lastConfig;
   String? _error;
-  double _lastWidth = 0;
-  double _lastHeight = 0;
-  Map<String, BookData> _bookData = {};
+  RenderedTranslation? _renderedTranslation;
 
   ReaderViewModel({
     required RendererRepository rendererRepository,
@@ -31,25 +32,13 @@ class ReaderViewModel extends ChangeNotifier {
   bool get isLoading => _isLoading;
   bool get isRendering => _isRendering;
   String? get error => _error;
-  Map<String, BookData> get bookData => _bookData;
+  RenderedTranslation? get renderedTranslation => _renderedTranslation;
 
   String get currentBookId =>
       _sessionRepository.currentSession.currentBookId ?? 'GEN';
 
-  int get currentGlobalPage {
-    int offset = 0;
-    for (final entry in _bookData.entries) {
-      if (entry.key == currentBookId) {
-        return offset + _currentPageIndex;
-      }
-      offset += entry.value.pageCount;
-    }
-    return 0;
-  }
-
-  Future<void> loadPages(double width, double height) async {
-    _lastWidth = width;
-    _lastHeight = height;
+  Future<void> loadPages(PageRenderConfig config) async {
+    _lastConfig = config;
 
     final translationId =
         _sessionRepository.currentSession.currentTranslationId;
@@ -59,8 +48,7 @@ class ReaderViewModel extends ChangeNotifier {
       return;
     }
 
-    final cacheKey =
-        '$translationId/$bookId-${width.toInt()}-${height.toInt()}';
+    final cacheKey = '$translationId/$bookId-${config.cacheKey}';
     if (cacheKey == _currentCacheKey) {
       debugPrint('[ReaderVM] Cache hit for $cacheKey, skipping load');
       return;
@@ -68,7 +56,7 @@ class ReaderViewModel extends ChangeNotifier {
 
     debugPrint(
       '[ReaderVM] Loading pages: translation=$translationId book=$bookId '
-      'size=${width.toInt()}x${height.toInt()}',
+      'config=${config.cacheKey}',
     );
     _isLoading = true;
     _error = null;
@@ -78,8 +66,7 @@ class ReaderViewModel extends ChangeNotifier {
       final book = await _rendererRepository.openBook(
         translationId: translationId,
         bookId: bookId,
-        width: width,
-        height: height,
+        config: config,
       );
 
       _currentCacheKey = cacheKey;
@@ -104,27 +91,26 @@ class ReaderViewModel extends ChangeNotifier {
     }
   }
 
-  Future<List<String>> loadAll(double width, double height) async {
+  Future<RenderedTranslation?> loadAll(PageRenderConfig config) async {
     final translationId =
         _sessionRepository.currentSession.currentTranslationId;
     if (translationId == null) {
       debugPrint('[ReaderVM] No translation selected, skipping load');
-      return [];
+      return null;
     }
     _isRendering = true;
     notifyListeners();
     try {
       final result = await _rendererRepository.renderAll(
         translationId: translationId,
-        width: width,
-        height: height,
+        config: config,
       );
-      _bookData = result;
-      return result.keys.toList();
+      _renderedTranslation = result;
+      return result;
     } catch (e) {
       debugPrint('[ReaderVM] Error loading pages: $e');
       _error = e.toString();
-      return [];
+      return null;
     } finally {
       _isRendering = false;
       notifyListeners();
@@ -154,7 +140,7 @@ class ReaderViewModel extends ChangeNotifier {
     // when its file handle goes.
     _currentCacheKey = null;
     _currentPageIndex = 0;
-    _bookData = {};
+    _renderedTranslation = null;
     _book = null;
     _error = null;
     notifyListeners();
@@ -179,7 +165,8 @@ class ReaderViewModel extends ChangeNotifier {
 
     if (bookId != currentBookId) {
       _currentCacheKey = null;
-      await loadPages(_lastWidth, _lastHeight);
+      final config = _lastConfig;
+      if (config != null) await loadPages(config);
     } else {
       _currentPageIndex = pageCount == 0 ? 0 : pageNumber.clamp(0, pageCount - 1);
       // A jump lands somewhere the reader has not been: read the target and

@@ -1,23 +1,18 @@
 import 'dart:typed_data';
 
 import 'package:rust/rust.dart' as rust;
+import 'package:sola/domain/rendering/page_render_config.dart';
 import 'package:sola/domain/services/renderer_service.dart' show registerDefaultStyles;
 
 class RenderInput {
   final Uint8List bookBytes;
   final Uint8List fontBytes;
-  final double width;
-  final double height;
-  final int columns;
-  final double gutter;
+  final PageRenderConfig config;
 
   RenderInput({
     required this.bookBytes,
     required this.fontBytes,
-    required this.width,
-    required this.height,
-    this.columns = 1,
-    this.gutter = 0,
+    required this.config,
   });
 }
 
@@ -41,25 +36,30 @@ class RenderOutput {
 
 RenderOutput renderInBackground(RenderInput input) {
   print(
-    '[Isolate] Rendering ${input.width.toInt()}x${input.height.toInt()} '
-    'in ${input.columns} column(s)',
+    '[Isolate] Rendering ${input.config.pageSize.width.toInt()}x'
+    '${input.config.pageSize.height.toInt()} '
+    'in ${input.config.columns} column(s)',
   );
   final renderer = rust.getRenderer();
-  rust.registerFontFamily(renderer, 'AveriaSerifLibre', input.fontBytes);
+  rust.registerFontFamily(
+    renderer,
+    input.config.style.fontFamily,
+    input.fontBytes,
+  );
   registerDefaultStyles(renderer);
 
   final book = rust.getArchivedBook(input.bookBytes);
   print('[Isolate] Layout starting...');
   final painter = rust.layout(
-    renderer,
-    book,
-    rust.Dimensions(
-      input.width,
-      input.height,
-      headerHeight: input.height / 5,
-      dropCapPadding: 20,
-      columns: input.columns,
-      gutter: input.gutter,
+      renderer,
+      book,
+      rust.Dimensions(
+      input.config.pageSize.width,
+      input.config.pageSize.height,
+      headerHeight: input.config.headerHeight,
+      dropCapPadding: input.config.dropCapPadding,
+      columns: input.config.columns,
+      gutter: input.config.gutter,
     ),
   );
   print('[Isolate] Serializing pages/indices/verses...');
