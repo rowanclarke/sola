@@ -2,15 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../viewmodels/search_viewmodel.dart';
 
-/// Animated search pull-down panel.
-///
-/// Single search icon exists across all phases:
-///   idle    — icon centered in panel, bordered box, tappable
-///   pulling — same icon translates down with finger
-///   focused — icon bounces to left (spring), text field grows in
-///
-/// Dismiss (close button, focus loss) animates the icon back to center
-/// with the same spring curve.
+/// Search overlay opened from the reader palette.
 class ReaderTopPanel extends StatefulWidget {
   final SearchViewModel? searchViewModel;
   final void Function(String bookId, int page)? onResultTap;
@@ -28,8 +20,6 @@ class ReaderTopPanel extends StatefulWidget {
 class ReaderTopPanelState extends State<ReaderTopPanel>
     with SingleTickerProviderStateMixin {
   static const double panelHeight = 52;
-  static const double _pullThreshold = 36;
-  static const double _pullMax = 96;
   static const Cubic _spring = Cubic(0.34, 1.56, 0.64, 1.0);
 
   // Design palette
@@ -40,8 +30,6 @@ class ReaderTopPanelState extends State<ReaderTopPanel>
   static const Color _fill = Color(0xFFF4F4F5);
 
   _Phase _phase = _Phase.idle;
-  double _pullPx = 0;
-  double _pullAtFocus = 0;
   bool _dismissing = false;
 
   // Always animate forward; swap _animFrom/_animTo for direction.
@@ -102,11 +90,9 @@ class ReaderTopPanelState extends State<ReaderTopPanel>
   void _onAnimStatus(AnimationStatus status) {
     if (status == AnimationStatus.completed && _dismissing) {
       _dismissing = false;
-      _pullAtFocus = 0;
       if (mounted) {
         setState(() {
           _phase = _Phase.idle;
-          _pullPx = 0;
         });
       }
     }
@@ -118,49 +104,14 @@ class ReaderTopPanelState extends State<ReaderTopPanel>
     }
   }
 
-  // --- Public API for external drag input (called from ReaderScreen) ---
-
-  void handleDragUpdate(double dy) {
-    if (_phase == _Phase.focused) return;
-    if (dy <= 0) {
-      if (_phase == _Phase.pulling) {
-        setState(() {
-          _phase = _Phase.idle;
-          _pullPx = 0;
-        });
-      }
-      return;
-    }
-    setState(() {
-      _phase = _Phase.pulling;
-      _pullPx = dy.clamp(0, _pullMax);
-    });
-  }
-
-  bool handleDragEnd() {
-    if (_phase == _Phase.focused) return false;
-    final triggered = _pullPx >= _pullThreshold;
-    if (triggered) {
-      _focusSearch();
-    } else {
-      setState(() {
-        _phase = _Phase.idle;
-        _pullPx = 0;
-      });
-    }
-    return triggered;
-  }
-
   void openSearch() => _focusSearch();
 
   void _focusSearch() {
     _dismissing = false;
-    _pullAtFocus = _pullPx;
     _animFrom = 0.0;
     _animTo = 1.0;
     setState(() {
       _phase = _Phase.focused;
-      _pullPx = 0;
     });
     _animController.forward(from: 0);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -171,7 +122,6 @@ class ReaderTopPanelState extends State<ReaderTopPanel>
   void _dismiss() {
     if (_dismissing) return;
     _dismissing = true;
-    _pullAtFocus = 0;
     _animFrom = 1.0;
     _animTo = 0.0;
     _textController.clear();
@@ -224,28 +174,6 @@ class ReaderTopPanelState extends State<ReaderTopPanel>
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  // === Pull-down hint text ===
-                  if (_phase == _Phase.pulling && _pullPx > 8)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      top: panelHeight / 2 + _pullPx + 22,
-                      child: IgnorePointer(
-                        child: Text(
-                          _pullPx >= _pullThreshold
-                              ? 'RELEASE TO SEARCH'
-                              : 'PULL TO SEARCH',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 10,
-                            letterSpacing: 1.5,
-                            fontWeight: FontWeight.w600,
-                            color: _pullPx >= _pullThreshold ? _ink : _mid,
-                          ),
-                        ),
-                      ),
-                    ),
-
                   // === Focused / dismissing: text field + close button ===
                   if (_phase == _Phase.focused || _dismissing)
                     Positioned(
@@ -324,18 +252,8 @@ class ReaderTopPanelState extends State<ReaderTopPanel>
                     child: Builder(
                       builder: (context) {
                         final x = centerX + (focusedX - centerX) * p;
-                        final double pullY;
-                        if (_phase == _Phase.pulling) {
-                          pullY = _pullPx;
-                        } else if (_pullAtFocus > 0 &&
-                            _animController.isAnimating &&
-                            _animTo == 1.0) {
-                          pullY = _pullAtFocus * (1 - pClamped);
-                        } else {
-                          pullY = 0;
-                        }
                         return Transform.translate(
-                          offset: Offset(x, pullY),
+                          offset: Offset(x, 0),
                           child: GestureDetector(
                             onTap: () {
                               if (_phase != _Phase.focused && !_dismissing) {
@@ -506,4 +424,4 @@ class ReaderTopPanelState extends State<ReaderTopPanel>
   }
 }
 
-enum _Phase { idle, pulling, focused }
+enum _Phase { idle, focused }

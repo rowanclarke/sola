@@ -12,7 +12,6 @@ class SearchViewModel extends ChangeNotifier {
   final SearchRepository _searchRepository;
   final SessionRepository _sessionRepository;
 
-  double dragOffset = 0.0;
   List<SearchResult> _results = [];
   String? _error;
   bool _isModelLoading = false;
@@ -25,9 +24,6 @@ class SearchViewModel extends ChangeNotifier {
   bool _isSearching = false;
   int _queryVersion = 0;
 
-  static const double startDescent = -50.0;
-  static const double triggerThreshold = 125.0;
-  static const double maxDescent = 150.0;
   static const _debounceDuration = Duration(milliseconds: 400);
 
   /// How many rows the results panel shows.
@@ -44,18 +40,6 @@ class SearchViewModel extends ChangeNotifier {
   bool get isModelLoading => _isModelLoading;
   bool get isModelReady => _isModelReady;
   bool get isSearching => _isSearching;
-
-  void handleDragUpdate(double deltaY) {
-    dragOffset = (dragOffset + deltaY).clamp(0, maxDescent);
-    notifyListeners();
-  }
-
-  bool handleDragEnd() {
-    final triggered = dragOffset >= triggerThreshold;
-    dragOffset = 0;
-    notifyListeners();
-    return triggered;
-  }
 
   Future<void> initSearch({
     required RenderedTranslation renderedTranslation,
