@@ -17,10 +17,8 @@ class ReaderTopPanel extends StatefulWidget {
   ReaderTopPanelState createState() => ReaderTopPanelState();
 }
 
-class ReaderTopPanelState extends State<ReaderTopPanel>
-    with SingleTickerProviderStateMixin {
+class ReaderTopPanelState extends State<ReaderTopPanel> {
   static const double panelHeight = 52;
-  static const Cubic _spring = Cubic(0.34, 1.56, 0.64, 1.0);
 
   // Design palette
   static const Color _bg = Color(0xFFFAFAFA);
@@ -29,36 +27,16 @@ class ReaderTopPanelState extends State<ReaderTopPanel>
   static const Color _mid = Color(0xFF71717A);
   static const Color _fill = Color(0xFFF4F4F5);
 
-  _Phase _phase = _Phase.idle;
-  bool _dismissing = false;
-
-  // Always animate forward; swap _animFrom/_animTo for direction.
-  // This ensures the spring overshoot always lands at the TARGET end.
-  double _animFrom = 0.0;
-  double _animTo = 1.0;
+  bool _isOpen = false;
 
   final TextEditingController _textController = TextEditingController();
   final FocusNode _focusNode = FocusNode();
-
-  late AnimationController _animController;
-
-  /// Current spring-curved value interpolated from [_animFrom] to [_animTo].
-  double get _progress {
-    final t = _spring.transform(_animController.value);
-    return _animFrom + (_animTo - _animFrom) * t;
-  }
 
   SearchViewModel? get _searchVm => widget.searchViewModel;
 
   @override
   void initState() {
     super.initState();
-    _animController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 420),
-    );
-    _animController.addStatusListener(_onAnimStatus);
-    _animController.addListener(() => setState(() {}));
     _focusNode.addListener(_onFocusChange);
     _searchVm?.addListener(_onSearchChanged);
   }
@@ -74,10 +52,8 @@ class ReaderTopPanelState extends State<ReaderTopPanel>
 
   @override
   void dispose() {
-    _animController.removeStatusListener(_onAnimStatus);
     _focusNode.removeListener(_onFocusChange);
     _searchVm?.removeListener(_onSearchChanged);
-    _animController.dispose();
     _textController.dispose();
     _focusNode.dispose();
     super.dispose();
@@ -87,19 +63,8 @@ class ReaderTopPanelState extends State<ReaderTopPanel>
     if (mounted) setState(() {});
   }
 
-  void _onAnimStatus(AnimationStatus status) {
-    if (status == AnimationStatus.completed && _dismissing) {
-      _dismissing = false;
-      if (mounted) {
-        setState(() {
-          _phase = _Phase.idle;
-        });
-      }
-    }
-  }
-
   void _onFocusChange() {
-    if (!_focusNode.hasFocus && _phase == _Phase.focused && !_dismissing) {
+    if (!_focusNode.hasFocus && _isOpen) {
       _dismiss();
     }
   }
@@ -107,50 +72,36 @@ class ReaderTopPanelState extends State<ReaderTopPanel>
   void openSearch() => _focusSearch();
 
   void _focusSearch() {
-    _dismissing = false;
-    _animFrom = 0.0;
-    _animTo = 1.0;
     setState(() {
-      _phase = _Phase.focused;
+      _isOpen = true;
     });
-    _animController.forward(from: 0);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _focusNode.requestFocus();
     });
   }
 
   void _dismiss() {
-    if (_dismissing) return;
-    _dismissing = true;
-    _animFrom = 1.0;
-    _animTo = 0.0;
+    if (!_isOpen) return;
     _textController.clear();
-    _focusNode.unfocus();
     _searchVm?.clearSearch();
-    _animController.forward(from: 0);
+    setState(() {
+      _isOpen = false;
+    });
+    _focusNode.unfocus();
   }
 
-  bool get isFocused => _phase == _Phase.focused;
+  bool get isFocused => _isOpen;
 
   bool get _hasResults => _searchVm != null && _searchVm!.results.isNotEmpty;
 
   bool get _hasError => _searchVm != null && _searchVm!.error != null;
 
   bool get _showResults =>
-      _phase == _Phase.focused &&
-      !_dismissing &&
-      (_hasResults || _hasError || (_searchVm?.isSearching ?? false));
+      _isOpen && (_hasResults || _hasError || (_searchVm?.isSearching ?? false));
 
   @override
   Widget build(BuildContext context) {
-    if (_phase == _Phase.idle && !_dismissing) return const SizedBox.shrink();
-
-    final screenWidth = MediaQuery.sizeOf(context).width;
-    final centerX = screenWidth / 2 - 17;
-    const focusedX = 16.0;
-
-    final p = _progress;
-    final pClamped = p.clamp(0.0, 1.0);
+    if (!_isOpen) return const SizedBox.shrink();
 
     // Counts as part of the text field for "tap outside" purposes. Without
     // this, a pointer down on a result row unfocuses the field first, which
@@ -171,131 +122,58 @@ class ReaderTopPanelState extends State<ReaderTopPanel>
                 color: _bg,
                 border: Border(bottom: BorderSide(color: _line)),
               ),
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  // === Focused / dismissing: text field + close button ===
-                  if (_phase == _Phase.focused || _dismissing)
-                    Positioned(
-                      top: 0,
-                      bottom: 0,
-                      left: 58,
-                      right: 16,
-                      child: Opacity(
-                        opacity: pClamped,
-                        child: Transform.translate(
-                          offset: Offset(-8 * (1 - pClamped), 0),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Container(
-                                  height: 34,
-                                  decoration: BoxDecoration(
-                                    color: _fill,
-                                    border: Border.all(color: _line),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: TextField(
-                                    controller: _textController,
-                                    focusNode: _focusNode,
-                                    style: const TextStyle(
-                                      fontSize: 14,
-                                      color: _ink,
-                                    ),
-                                    decoration: InputDecoration(
-                                      hintText:
-                                          (_searchVm?.isModelLoading ?? false)
-                                          ? 'Loading search...'
-                                          : 'Search verses, books, words...',
-                                      hintStyle: const TextStyle(
-                                        color: _mid,
-                                        fontSize: 14,
-                                      ),
-                                      border: InputBorder.none,
-                                      contentPadding: EdgeInsets.zero,
-                                      isDense: true,
-                                    ),
-                                    onChanged: (query) =>
-                                        _searchVm?.onQueryChanged(query),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              GestureDetector(
-                                onTap: _dismiss,
-                                child: const SizedBox(
-                                  width: 34,
-                                  height: 34,
-                                  child: Center(
-                                    child: Icon(
-                                      Icons.close,
-                                      size: 14,
-                                      color: _mid,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: _fill,
+                          border: Border.all(color: _line),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        alignment: Alignment.center,
+                        child: TextField(
+                          controller: _textController,
+                          focusNode: _focusNode,
+                          style: const TextStyle(fontSize: 14, color: _ink),
+                          decoration: InputDecoration(
+                            hintText: (_searchVm?.isModelLoading ?? false)
+                                ? 'Loading search...'
+                                : 'Search verses, books, words...',
+                            hintStyle: const TextStyle(
+                              color: _mid,
+                              fontSize: 14,
+                            ),
+                            border: InputBorder.none,
+                            contentPadding: EdgeInsets.zero,
+                            isDense: true,
                           ),
+                          onChanged: (query) => _searchVm?.onQueryChanged(query),
                         ),
                       ),
                     ),
-
-                  // === Single search icon — rendered LAST so it paints on top ===
-                  Positioned(
-                    left: 0,
-                    top: (panelHeight - 34) / 2,
-                    child: Builder(
-                      builder: (context) {
-                        final x = centerX + (focusedX - centerX) * p;
-                        return Transform.translate(
-                          offset: Offset(x, 0),
-                          child: GestureDetector(
-                            onTap: () {
-                              if (_phase != _Phase.focused && !_dismissing) {
-                                _focusSearch();
-                              }
-                            },
-                            child: Container(
-                              width: 34,
-                              height: 34,
-                              decoration: BoxDecoration(
-                                color: _bg,
-                                border: Border.all(
-                                  color: Color.fromRGBO(
-                                    228,
-                                    228,
-                                    231,
-                                    1.0 - pClamped,
-                                  ),
-                                ),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: const Center(
-                                child: Icon(
-                                  Icons.search,
-                                  size: 16,
-                                  color: Color(0xFF52525B),
-                                ),
-                              ),
-                            ),
-                          ),
-                        );
-                      },
+                    const SizedBox(width: 8),
+                    GestureDetector(
+                      onTap: _dismiss,
+                      child: const SizedBox(
+                        width: 34,
+                        height: 34,
+                        child: Center(
+                          child: Icon(Icons.close, size: 14, color: _mid),
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
 
             // === Search loading indicator ===
-            if (_phase == _Phase.focused &&
-                !_dismissing &&
-                (_searchVm?.isSearching ?? false))
+            if (_isOpen && (_searchVm?.isSearching ?? false))
               Container(
                 color: _bg,
                 child: LinearProgressIndicator(
@@ -423,5 +301,3 @@ class ReaderTopPanelState extends State<ReaderTopPanel>
     );
   }
 }
-
-enum _Phase { idle, focused }
