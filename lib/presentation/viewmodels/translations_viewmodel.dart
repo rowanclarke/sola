@@ -13,6 +13,7 @@ class TranslationsViewModel extends ChangeNotifier {
   final SessionRepository _sessionRepository;
 
   List<Translation> _downloaded = [];
+  String _query = '';
   bool _isLoading = false;
 
   TranslationsViewModel({
@@ -27,6 +28,23 @@ class TranslationsViewModel extends ChangeNotifier {
       _sessionRepository.currentSession.currentTranslationId;
 
   Translation? get current => _byId(currentId);
+
+  List<Translation> get downloadedTranslations => _downloaded;
+
+  List<Translation> get filteredDownloadedTranslations {
+    if (_query.isEmpty) return _downloaded;
+    final q = _query.toLowerCase();
+    return _downloaded.where((t) {
+      return t.title.toLowerCase().contains(q) ||
+          t.id.toLowerCase().contains(q) ||
+          t.description.toLowerCase().contains(q);
+    }).toList();
+  }
+
+  void search(String query) {
+    _query = query;
+    notifyListeners();
+  }
 
   /// The switcher's translations, in the order it lists them.
   List<Translation> get switcherTranslations => [

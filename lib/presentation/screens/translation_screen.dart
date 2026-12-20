@@ -2,11 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/models/translation.dart';
-import '../viewmodels/onboarding_viewmodel.dart';
+import '../viewmodels/translation_setup_viewmodel.dart';
 import '../widgets/selectable_list_row.dart';
 import '../widgets/searchable_list_view.dart';
-import '../widgets/step_indicator.dart';
-import '../widgets/translation_badge.dart';
 import '../../app/app_routes.dart';
 
 const _ink = Color(0xFF18181b);
@@ -35,14 +33,11 @@ class _TranslationScreenState extends State<TranslationScreen> {
     return Scaffold(
       backgroundColor: _bg,
       body: SafeArea(
-        child: Consumer<OnboardingViewModel>(
+        child: Consumer<TranslationSetupViewModel>(
           builder: (context, vm, _) {
             return Column(
               children: [
-                if (vm.isOnboarding)
-                  const StepIndicator(currentStep: 2, totalSteps: 3)
-                else
-                  _buildBackBar(context),
+                _buildBackBar(context),
                 _buildHeader(vm),
                 Expanded(
                   child: SearchableListView<Translation>(
@@ -56,10 +51,7 @@ class _TranslationScreenState extends State<TranslationScreen> {
                       final downloadState =
                           vm.getDownloadState(translation.id);
                       return SelectableListRow(
-                        leading: TranslationBadge(
-                          translationId: translation.id,
-                          isFilled: isSelected,
-                        ),
+                        leading: _translationIcon(isSelected),
                         title: translation.title,
                         subtitle: translation.description,
                         isSelected: isSelected,
@@ -90,7 +82,7 @@ class _TranslationScreenState extends State<TranslationScreen> {
     );
   }
 
-  Widget _buildHeader(OnboardingViewModel vm) {
+  Widget _buildHeader(TranslationSetupViewModel vm) {
     final langInfo = vm.selectedLanguageInfo;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
@@ -144,10 +136,27 @@ class _TranslationScreenState extends State<TranslationScreen> {
     );
   }
 
+  Widget _translationIcon(bool isSelected) {
+    return Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(
+        color: isSelected ? _ink : Colors.transparent,
+        border: Border.all(color: isSelected ? _ink : _line),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Icon(
+        Icons.menu_book_outlined,
+        size: 18,
+        color: isSelected ? Colors.white : _mid,
+      ),
+    );
+  }
+
   // --------------- list item helpers ---------------
 
   Widget? _buildTrailing(
-    OnboardingViewModel vm,
+    TranslationSetupViewModel vm,
     Translation translation,
     bool isSelected,
     DownloadState state,
@@ -200,7 +209,7 @@ class _TranslationScreenState extends State<TranslationScreen> {
 
   // --------------- footer ---------------
 
-  Widget _buildContinueButton(BuildContext context, OnboardingViewModel vm) {
+  Widget _buildContinueButton(BuildContext context, TranslationSetupViewModel vm) {
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
       decoration: BoxDecoration(
@@ -222,14 +231,13 @@ class _TranslationScreenState extends State<TranslationScreen> {
   /// own way out.
   Widget _buildChangeLanguageButton(
     BuildContext context,
-    OnboardingViewModel vm,
+    TranslationSetupViewModel vm,
   ) {
     return SizedBox(
       width: double.infinity,
       height: 44,
       child: OutlinedButton(
         onPressed: () {
-          vm.goBackToLanguageStep();
           context.goToLanguage();
         },
         style: OutlinedButton.styleFrom(
@@ -247,16 +255,20 @@ class _TranslationScreenState extends State<TranslationScreen> {
     );
   }
 
-  Widget _buildContinue(BuildContext context, OnboardingViewModel vm) {
+  Widget _buildContinue(BuildContext context, TranslationSetupViewModel vm) {
     return SizedBox(
       width: double.infinity,
       height: 48,
       child: ElevatedButton(
         onPressed: vm.selectedTranslation != null
             ? () async {
-                await vm.goToCompleteStep();
+                final returnToManage = await vm.finishTranslationSelection();
                 if (context.mounted) {
-                  context.goToComplete();
+                  if (returnToManage) {
+                    context.returnToManageTranslations();
+                  } else {
+                    context.goToReader();
+                  }
                 }
               }
             : null,

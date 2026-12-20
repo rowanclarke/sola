@@ -1,3 +1,4 @@
+import 'dart:developer';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
@@ -12,7 +13,7 @@ import '../data/repositories/session_repository.dart';
 import '../domain/services/file_service.dart';
 import '../domain/services/model_service.dart';
 import '../domain/services/renderer_service.dart';
-import '../presentation/viewmodels/onboarding_viewmodel.dart';
+import '../presentation/viewmodels/translation_setup_viewmodel.dart';
 import '../presentation/viewmodels/reader_viewmodel.dart';
 import '../presentation/viewmodels/search_viewmodel.dart';
 import '../presentation/viewmodels/settings_viewmodel.dart';
@@ -55,7 +56,7 @@ class AppBootstrap {
       modelService: modelService,
     );
 
-    final onboardingViewModel = OnboardingViewModel(
+    final translationSetupViewModel = TranslationSetupViewModel(
       languageRepository: languageRepository,
       libraryRepository: libraryRepository,
       sessionRepository: sessionRepository,
@@ -81,18 +82,25 @@ class AppBootstrap {
     );
 
     // Determine initial route based on session state
-    final session = sessionRepository.currentSession;
-    final hasCompletedOnboarding = session.currentLanguageCode != null
+    var session = sessionRepository.currentSession;
+    final hasTranslationReady = session.currentLanguageCode != null
         && session.currentTranslationId != null;
-    final initialRoute = hasCompletedOnboarding
+    if (!hasTranslationReady) {
+      await translationSetupViewModel.init();
+      await translationSetupViewModel.goToTranslationStep();
+      session = sessionRepository.currentSession;
+    }
+    final initialRoute = hasTranslationReady
         ? AppRoutes.reader
-        : AppRoutes.language;
+        : session.currentLanguageCode == null
+        ? AppRoutes.language
+        : AppRoutes.translation;
 
     debugPrint('[Bootstrap] Initial route: $initialRoute');
     debugPrint('[Bootstrap] All services and viewmodels created');
     return MultiProvider(
       providers: [
-        ChangeNotifierProvider.value(value: onboardingViewModel),
+        ChangeNotifierProvider.value(value: translationSetupViewModel),
         ChangeNotifierProvider.value(value: readerViewModel),
         ChangeNotifierProvider.value(value: searchViewModel),
         ChangeNotifierProvider.value(value: settingsViewModel),

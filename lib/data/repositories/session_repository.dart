@@ -32,8 +32,8 @@ class SessionRepository {
     await _persistSession();
   }
 
-  /// Starts a translation from the beginning. Used by onboarding and by adding
-  /// a translation from settings, where there is no position worth keeping.
+  /// Starts a translation from the beginning. Used when selecting a newly
+  /// downloaded translation, where there is no position worth keeping.
   Future<void> setCurrentTranslation(String translationId) async {
     debugPrint('[SessionRepo] Setting translation: $translationId');
     _currentSession = _currentSession.copyWith(

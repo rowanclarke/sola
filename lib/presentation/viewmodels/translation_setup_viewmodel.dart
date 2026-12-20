@@ -11,13 +11,12 @@ import 'package:sola/data/repositories/session_repository.dart';
 
 enum DownloadState { idle, downloading, ready }
 
-class OnboardingViewModel extends ChangeNotifier {
+class TranslationSetupViewModel extends ChangeNotifier {
   final LanguageRepository _languageRepository;
   final LibraryRepository _libraryRepository;
   final SessionRepository _sessionRepository;
   final BibleRepository _bibleRepository;
 
-  int _currentStep = 1;
   String? _selectedLanguageCode;
   LanguageInfo? _selectedLanguageInfo;
   String _detectedLanguageCode = '';
@@ -38,9 +37,9 @@ class OnboardingViewModel extends ChangeNotifier {
 
   bool _isLoading = false;
   bool _initialized = false;
-  bool _fromSettings = false;
+  bool _returnToManageTranslations = false;
 
-  OnboardingViewModel({
+  TranslationSetupViewModel({
     required LanguageRepository languageRepository,
     required LibraryRepository libraryRepository,
     required SessionRepository sessionRepository,
@@ -50,7 +49,6 @@ class OnboardingViewModel extends ChangeNotifier {
        _sessionRepository = sessionRepository,
        _bibleRepository = bibleRepository;
 
-  int get currentStep => _currentStep;
   String? get selectedLanguageCode => _selectedLanguageCode;
   LanguageInfo? get selectedLanguageInfo => _selectedLanguageInfo;
   String get detectedLanguageCode => _detectedLanguageCode;
@@ -62,9 +60,7 @@ class OnboardingViewModel extends ChangeNotifier {
   Translation? get selectedTranslation => _selectedTranslation;
   bool get isLoading => _isLoading;
 
-  /// False once the flow has been entered from settings to add a translation,
-  /// where the three-step framing does not apply.
-  bool get isOnboarding => !_fromSettings;
+  bool get returnToManageTranslations => _returnToManageTranslations;
 
   DownloadState getDownloadState(String translationId) {
     return _downloadStates[translationId] ?? DownloadState.idle;
@@ -76,16 +72,13 @@ class OnboardingViewModel extends ChangeNotifier {
 
   Future<void> init() async {
     _isLoading = true;
-    // Reaching the language step is always the full flow, however it was
-    // entered last time.
-    _fromSettings = false;
     notifyListeners();
 
     // Detect device language
     final locale = PlatformDispatcher.instance.locale;
     _detectedLanguageCode = locale.toLanguageTag();
     debugPrint(
-      '[OnboardingVM] Detected device language: $_detectedLanguageCode',
+      '[TranslationSetupVM] Detected device language: $_detectedLanguageCode',
     );
 
     // Load all languages
@@ -126,15 +119,15 @@ class OnboardingViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Enters the translation step straight from settings, in the language the
-  /// session is already reading.
   Future<void> startAddTranslation() async {
-    _fromSettings = true;
-    // The reader route never runs onboarding, so the language data may not have
-    // been loaded at all this session.
     if (!_initialized) {
       await init();
-      _fromSettings = true;
+    }
+    _returnToManageTranslations = true;
+    if (_detectedLanguageInfo != null &&
+        _detectedLanguageInfo!.translationCount > 0) {
+      _selectedLanguageCode = _detectedLanguageCode;
+      _selectedLanguageInfo = _detectedLanguageInfo;
     }
     await goToTranslationStep();
   }
@@ -148,7 +141,6 @@ class OnboardingViewModel extends ChangeNotifier {
   Future<void> goToTranslationStep() async {
     if (_selectedLanguageCode == null) return;
 
-    _currentStep = 2;
     _translationQuery = '';
     _allTranslationsForLanguage = await _languageRepository
         .findTranslations(LanguageTag.parse(_selectedLanguageCode!));
@@ -168,26 +160,14 @@ class OnboardingViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> goToCompleteStep() async {
-    if (_selectedTranslation == null) return;
-    _currentStep = 3;
-
-    // Persist translation selection
+  Future<bool> finishTranslationSelection() async {
+    if (_selectedTranslation == null) return _returnToManageTranslations;
     await _sessionRepository.setCurrentTranslation(_selectedTranslation!.id);
+    final returnToManage = _returnToManageTranslations;
+    _returnToManageTranslations = false;
 
     notifyListeners();
-  }
-
-  void goBackToLanguageStep() {
-    _currentStep = 1;
-    _selectedTranslation = null;
-    _translationQuery = '';
-    notifyListeners();
-  }
-
-  void goBackToTranslationStep() {
-    _currentStep = 2;
-    notifyListeners();
+    return returnToManage;
   }
 
   Future<void> searchLanguages(String query) async {
@@ -245,12 +225,12 @@ class OnboardingViewModel extends ChangeNotifier {
       _selectedTranslation = translation;
       _downloadingId = null;
       _cancelToken = null;
-      debugPrint('[OnboardingVM] Downloaded ${translation.id}');
+      debugPrint('[TranslationSetupVM] Downloaded ${translation.id}');
     } on DioException catch (e) {
       if (e.type == DioExceptionType.cancel) {
-        debugPrint('[OnboardingVM] Download cancelled: ${translation.id}');
+        debugPrint('[TranslationSetupVM] Download cancelled: ${translation.id}');
       } else {
-        debugPrint('[OnboardingVM] Download error: $e');
+        debugPrint('[TranslationSetupVM] Download error: $e');
       }
       _downloadStates[translation.id] = DownloadState.idle;
       _downloadProgress.remove(translation.id);
@@ -261,7 +241,7 @@ class OnboardingViewModel extends ChangeNotifier {
       _downloadProgress.remove(translation.id);
       _downloadingId = null;
       _cancelToken = null;
-      debugPrint('[OnboardingVM] Download error: $e');
+      debugPrint('[TranslationSetupVM] Download error: $e');
     }
 
     notifyListeners();

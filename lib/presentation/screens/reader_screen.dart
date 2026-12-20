@@ -29,6 +29,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
   ReaderLayoutMode? _lastLayoutMode;
   Key _pageViewKey = UniqueKey();
   PageRenderConfig? _lastConfig;
+  String? _pendingLoadKey;
   final ReaderLayoutEngine _layoutEngine = const ReaderLayoutEngine();
 
   final GlobalKey<ReaderTopPanelState> _topPanelKey = GlobalKey();
@@ -49,27 +50,35 @@ class _ReaderScreenState extends State<ReaderScreen> {
     super.dispose();
   }
 
-  void _triggerLoad(PageRenderConfig config) {
-    if (_lastConfig?.cacheKey == config.cacheKey) return;
+  void _triggerLoad(PageRenderConfig config, ReaderViewModel readerVm) {
+    if (_pendingLoadKey == config.cacheKey) return;
+    if (_lastConfig?.cacheKey == config.cacheKey && readerVm.book != null) {
+      return;
+    }
     _lastConfig = config;
+    _pendingLoadKey = config.cacheKey;
     WidgetsBinding.instance.addPostFrameCallback((_) => _runLoad(config));
   }
 
   /// Brings up everything that depends on the current translation, in the order
   /// the screen needs it.
   Future<void> _runLoad(PageRenderConfig config) async {
-    if (!mounted) return;
-    final readerVm = context.read<ReaderViewModel>();
-    // The book being read comes first: it is all the reader needs to paint.
-    // Page counts for the rest of the translation are only wanted by the
-    // scrubber, and search only afterwards, so both run behind the reader.
-    await readerVm.loadPages(config);
-    if (!mounted) return;
-    final renderedTranslation = await readerVm.loadAll(config);
-    if (!mounted || renderedTranslation == null) return;
-    context.read<SearchViewModel>().initSearch(
-      renderedTranslation: renderedTranslation,
-    );
+    try {
+      if (!mounted) return;
+      final readerVm = context.read<ReaderViewModel>();
+      // The book being read comes first: it is all the reader needs to paint.
+      // Page counts for the rest of the translation are only wanted by the
+      // scrubber, and search only afterwards, so both run behind the reader.
+      await readerVm.loadPages(config);
+      if (!mounted) return;
+      final renderedTranslation = await readerVm.loadAll(config);
+      if (!mounted || renderedTranslation == null) return;
+      context.read<SearchViewModel>().initSearch(
+        renderedTranslation: renderedTranslation,
+      );
+    } finally {
+      if (_pendingLoadKey == config.cacheKey) _pendingLoadKey = null;
+    }
   }
 
   @override
@@ -138,7 +147,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
       builder: (context, constraints) {
         final layout = _layoutFor(context, constraints.biggest);
 
-        _triggerLoad(layout.renderConfig);
+        _triggerLoad(layout.renderConfig, readerVm);
 
         if (readerVm.error != null) {
           return Center(

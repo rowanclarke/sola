@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../presentation/screens/complete_screen.dart';
 import '../presentation/screens/language_screen.dart';
 import '../presentation/screens/manage_translations_screen.dart';
 import '../presentation/screens/reader_screen.dart';
@@ -10,7 +9,6 @@ import '../presentation/screens/translation_screen.dart';
 abstract class AppRoutes {
   static const String language = '/language';
   static const String translation = '/translation';
-  static const String complete = '/complete';
   static const String reader = '/reader';
   static const String settings = '/settings';
   static const String manageTranslations = '/settings/translations';
@@ -23,8 +21,6 @@ abstract class AppRouteGenerator {
         return MaterialPageRoute(builder: (_) => const LanguageScreen());
       case AppRoutes.translation:
         return MaterialPageRoute(builder: (_) => const TranslationScreen());
-      case AppRoutes.complete:
-        return MaterialPageRoute(builder: (_) => const CompleteScreen());
       case AppRoutes.reader:
         return MaterialPageRoute(builder: (_) => const ReaderScreen());
       case AppRoutes.settings:
@@ -40,14 +36,9 @@ abstract class AppRouteGenerator {
 }
 
 extension NavigationExtension on BuildContext {
-  void goToLanguage() =>
-      Navigator.pushNamedAndRemoveUntil(this, AppRoutes.language, (_) => false);
+  void goToLanguage() => Navigator.pushNamed(this, AppRoutes.language);
 
-  void goToTranslation() =>
-      Navigator.pushNamed(this, AppRoutes.translation);
-
-  void goToComplete() =>
-      Navigator.pushNamed(this, AppRoutes.complete);
+  void goToTranslation() => Navigator.pushNamed(this, AppRoutes.translation);
 
   void goToReader() =>
       Navigator.pushNamedAndRemoveUntil(this, AppRoutes.reader, (_) => false);
@@ -58,5 +49,14 @@ extension NavigationExtension on BuildContext {
   void goToManageTranslations() =>
       Navigator.pushNamed(this, AppRoutes.manageTranslations);
 
-  void goBack() => Navigator.pop(this);
+  void returnToManageTranslations() => Navigator.pushNamedAndRemoveUntil(
+    this,
+    AppRoutes.manageTranslations,
+    ModalRoute.withName(AppRoutes.settings),
+  );
+
+  void goBack() {
+    final navigator = Navigator.of(this);
+    if (navigator.canPop()) navigator.pop();
+  }
 }

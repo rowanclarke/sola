@@ -55,21 +55,19 @@ This document describes the clean MVVM architecture of the Sola Flutter Bible ap
 
 **ViewModels** (`lib/presentation/viewmodels/`)
 - `session_viewmodel.dart` - Observes SessionRepository, exposes current state
-- `onboarding_viewmodel.dart` - Manages language/translation selection and download during onboarding
+- `translation_setup_viewmodel.dart` - Manages language/translation selection and download
 - `reader_viewmodel.dart` - Manages page display and navigation
 - `search_viewmodel.dart` - Manages search input and results
 
 **Navigation:** ViewModels never navigate directly. They expose callbacks that Screens use to trigger navigation. Navigation is always done in Screen code via `Navigator`.
 
 **Screens** (`lib/presentation/screens/`)
-- `language_screen.dart` - Select language during onboarding (step 1)
-- `translation_screen.dart` - Browse, download, and select translations (step 2)
-- `complete_screen.dart` - Onboarding completion confirmation (step 3)
+- `language_screen.dart` - Select language
+- `translation_screen.dart` - Browse, download, and select translations
 - `reader_screen.dart` - Display pages with pagination
 - `search_screen.dart` - Search interface
 
 **Widgets** (`lib/presentation/widgets/`)
-- `step_indicator.dart` - Visual step progress indicator for onboarding
 - `selectable_list_row.dart` - Tappable row with selection state
 - `searchable_list_view.dart` - Filterable list with search input
 - Minimal, reusable UI components
@@ -84,26 +82,23 @@ This document describes the clean MVVM architecture of the Sola Flutter Bible ap
 
 ## Data Flow
 
-### Onboarding Flow
+### Translation Setup Flow
 
 ```
-LanguageScreen (Step 1)
-  → OnboardingViewModel.selectLanguage()
+LanguageScreen
+  → TranslationSetupViewModel.selectLanguage()
     → LanguageRepository.getLanguageInfo()
-  → OnboardingViewModel.goToTranslationStep()
+  → TranslationSetupViewModel.goToTranslationStep()
     → SessionRepository.setCurrentLanguage()
     → Navigate to TranslationScreen
 
-TranslationScreen (Step 2)
-  → OnboardingViewModel.downloadTranslation()
+TranslationScreen
+  → TranslationSetupViewModel.downloadTranslation()
     → LibraryRepository.downloadTranslation()
     → BibleRepository.serializeTranslation()
-  → OnboardingViewModel.goToCompleteStep()
+  → TranslationSetupViewModel.finishTranslationSelection()
     → SessionRepository.setCurrentTranslation()
-    → Navigate to CompleteScreen
-
-CompleteScreen (Step 3)
-  → Navigate to ReaderScreen
+    → Navigate to ReaderScreen or ManageTranslationsScreen
 ```
 
 ### Reading with Search
@@ -238,13 +233,13 @@ Services and repositories are concrete classes (not abstract interfaces). This k
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                    Presentation Layer                       │
-│  (LanguageScreen, TranslationScreen, CompleteScreen,        │
-│   ReaderScreen, SearchScreen, Widgets)                      │
+│  (LanguageScreen, TranslationScreen, ReaderScreen,          │
+│   SearchScreen, Widgets)                                    │
 └─────────────────────────────────────────────────────────────┘
                               ↓
 ┌─────────────────────────────────────────────────────────────┐
 │                    ViewModel Layer                          │
-│  (OnboardingVM, ReaderVM, SearchVM, SessionVM)              │
+│  (TranslationSetupVM, ReaderVM, SearchVM, SessionVM)        │
 └─────────────────────────────────────────────────────────────┘
                               ↓
 ┌─────────────────────────────────────────────────────────────┐

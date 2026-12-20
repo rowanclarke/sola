@@ -5,7 +5,6 @@ import '../../app/app_routes.dart';
 import '../../core/models/translation.dart';
 import '../viewmodels/settings_viewmodel.dart';
 import '../viewmodels/translations_viewmodel.dart';
-import '../widgets/translation_badge.dart';
 
 const _ink = Color(0xFF18181b);
 const _mid = Color(0xFF71717a);
@@ -95,12 +94,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     return Row(
       children: [
-        TranslationBadge(
-          translationId: translation.id,
-          size: 48,
-          fontSize: 12,
-          isFilled: true,
-        ),
+        _translationIcon(),
         const SizedBox(width: 14),
         Expanded(
           child: Column(
@@ -125,6 +119,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _translationIcon() {
+    return Container(
+      width: 48,
+      height: 48,
+      decoration: BoxDecoration(
+        color: _ink,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: const Icon(Icons.menu_book_outlined, size: 22, color: Colors.white),
     );
   }
 
