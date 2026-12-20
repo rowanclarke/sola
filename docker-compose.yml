@@ -10,6 +10,9 @@ services:
       - CARGO_HOME=/usr/local/cargo
       - RUSTUP_HOME=/usr/local/rustup
       - ANDROID_HOME=/opt/android-sdk
+      - XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR}
+      - WAYLAND_DISPLAY=${WAYLAND_DISPLAY}
+      - GDK_BACKEND=wayland
 
     volumes:
       # Project source
@@ -31,6 +34,9 @@ services:
 
       # Helix config
       - ${HOME}/dotfiles/helix/.config/helix:/root/.config/helix
+
+      # Wayland display socket
+      - ${XDG_RUNTIME_DIR}/${WAYLAND_DISPLAY}:${XDG_RUNTIME_DIR}/${WAYLAND_DISPLAY}
 
     devices:
       # Physical Android devices

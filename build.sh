@@ -23,7 +23,7 @@ case "$1" in
     docker exec -it "$CONTAINER" adb devices
     ;;
   *)
-    echo "Usage: $0 {gen|run|connect|serve}"
+    echo "Usage: $0 {gen|run|pair|connect|list|reset}"
     exit 1
     ;;
 esac

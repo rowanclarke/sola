@@ -1,0 +1,11 @@
+{
+  "spawnConfig": {
+    "type": "stdio",
+    "cmd": "./debug.sh"
+  },
+  "debugRequest": {
+    "request": "attach",
+    "cwd": "/shared/repos/sola",
+    "vmServiceUri": "http://127.0.0.1:3001/dxCa05n1jG0=/"
+  }
+}
