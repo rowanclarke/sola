@@ -34,6 +34,9 @@ class ReaderViewModel extends ChangeNotifier {
   bool get isRendering => _isRendering;
   String? get error => _error;
   RenderedTranslation? get renderedTranslation => _renderedTranslation;
+  String? get loadedKey => _currentCacheKey;
+  String? get currentTranslationId =>
+      _sessionRepository.currentSession.currentTranslationId;
   bool get hasSession {
     final session = _sessionRepository.currentSession;
     return session.currentTranslationId != null && session.currentBookId != null;

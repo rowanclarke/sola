@@ -30,7 +30,7 @@ abstract class AppRouteGenerator {
 }
 
 extension NavigationExtension on BuildContext {
-  void goToLanguage() => Navigator.pushNamed(this, AppRoutes.language);
+  void goToLanguage() => Navigator.pushReplacementNamed(this, AppRoutes.language);
 
   void goToTranslation() => Navigator.pushNamed(this, AppRoutes.translation);
 

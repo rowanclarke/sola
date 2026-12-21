@@ -28,7 +28,6 @@ class _ReaderScreenState extends State<ReaderScreen> {
   BookPages? _lastBook;
   ReaderLayoutMode? _lastLayoutMode;
   Key _pageViewKey = UniqueKey();
-  PageRenderConfig? _lastConfig;
   String? _pendingLoadKey;
   final ReaderLayoutEngine _layoutEngine = const ReaderLayoutEngine();
 
@@ -51,18 +50,23 @@ class _ReaderScreenState extends State<ReaderScreen> {
   }
 
   void _triggerLoad(PageRenderConfig config, ReaderViewModel readerVm) {
-    if (_pendingLoadKey == config.cacheKey) return;
-    if (_lastConfig?.cacheKey == config.cacheKey && readerVm.book != null) {
+    final translationId = readerVm.currentTranslationId;
+    if (translationId == null) return;
+
+    final loadKey = '$translationId/${readerVm.currentBookId}-${config.cacheKey}';
+    if (_pendingLoadKey == loadKey) return;
+    if (readerVm.loadedKey == loadKey && readerVm.book != null) {
       return;
     }
-    _lastConfig = config;
-    _pendingLoadKey = config.cacheKey;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _runLoad(config));
+    _pendingLoadKey = loadKey;
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _runLoad(config, loadKey),
+    );
   }
 
   /// Brings up everything that depends on the current translation, in the order
   /// the screen needs it.
-  Future<void> _runLoad(PageRenderConfig config) async {
+  Future<void> _runLoad(PageRenderConfig config, String loadKey) async {
     try {
       if (!mounted) return;
       final readerVm = context.read<ReaderViewModel>();
@@ -77,7 +81,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
         renderedTranslation: renderedTranslation,
       );
     } finally {
-      if (_pendingLoadKey == config.cacheKey) _pendingLoadKey = null;
+      if (_pendingLoadKey == loadKey) _pendingLoadKey = null;
     }
   }
 

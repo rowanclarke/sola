@@ -198,6 +198,7 @@ class _TranslationScreenState extends State<TranslationScreen> {
       subtitle: translation.description,
       isSelected: isCurrent,
       onTap: () => _selectDownloaded(vm, translation.id),
+      trailing: const Icon(Icons.chevron_right, size: 20, color: _mid),
     );
   }
 
@@ -209,7 +210,7 @@ class _TranslationScreenState extends State<TranslationScreen> {
       subtitle: translation.description,
       onTap: state == DownloadState.downloading
           ? null
-          : () => _downloadAndSelect(vm, translation),
+          : () => _download(vm, translation),
       trailing: _availableTrailing(vm, translation, state),
     );
   }
@@ -272,18 +273,19 @@ class _TranslationScreenState extends State<TranslationScreen> {
     TranslationsViewModel vm,
     String translationId,
   ) async {
-    if (vm.currentId == translationId) return;
-    await context.read<ReaderViewModel>().prepareTranslationSwitch(translationId);
-    if (mounted) vm.refresh();
+    if (vm.currentId != translationId) {
+      await context.read<ReaderViewModel>().prepareTranslationSwitch(translationId);
+      if (mounted) vm.refresh();
+    }
+    if (mounted) context.goBack();
   }
 
-  Future<void> _downloadAndSelect(
+  Future<void> _download(
     TranslationSetupViewModel vm,
     Translation translation,
   ) async {
     await vm.downloadTranslation(translation);
     if (vm.getDownloadState(translation.id) != DownloadState.ready) return;
-    await vm.finishTranslationSelection();
     if (mounted) {
       final translations = context.read<TranslationsViewModel>();
       await translations.load();
