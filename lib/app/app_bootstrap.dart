@@ -33,10 +33,6 @@ class AppBootstrap {
     final sessionRepository = SessionRepository(fileService: fileService);
     await sessionRepository.init();
 
-    if (sessionRepository.currentSession.currentBookId == null) {
-      await sessionRepository.setCurrentBook('GEN');
-    }
-
     final libraryRepository = LibraryRepository(fileService: fileService);
     final languageRepository = LanguageRepository(
       fileService: fileService,
@@ -81,20 +77,7 @@ class AppBootstrap {
       searchRepository: searchRepository,
     );
 
-    // Determine initial route based on session state
-    var session = sessionRepository.currentSession;
-    final hasTranslationReady = session.currentLanguageCode != null
-        && session.currentTranslationId != null;
-    if (!hasTranslationReady) {
-      await translationSetupViewModel.init();
-      await translationSetupViewModel.goToTranslationStep();
-      session = sessionRepository.currentSession;
-    }
-    final initialRoute = hasTranslationReady
-        ? AppRoutes.reader
-        : session.currentLanguageCode == null
-        ? AppRoutes.language
-        : AppRoutes.translation;
+    const initialRoute = AppRoutes.reader;
 
     debugPrint('[Bootstrap] Initial route: $initialRoute');
     debugPrint('[Bootstrap] All services and viewmodels created');

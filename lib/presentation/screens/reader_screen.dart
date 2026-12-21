@@ -147,6 +147,16 @@ class _ReaderScreenState extends State<ReaderScreen> {
       builder: (context, constraints) {
         final layout = _layoutFor(context, constraints.biggest);
 
+        if (!readerVm.hasSession) {
+          return ErrorWidget(
+            text: 'No session found',
+            action: ElevatedButton(
+              onPressed: context.goToTranslation,
+              child: const Text('Go to translation'),
+            ),
+          );
+        }
+
         _triggerLoad(layout.renderConfig, readerVm);
 
         if (readerVm.error != null) {
@@ -253,6 +263,39 @@ class _ReaderScreenState extends State<ReaderScreen> {
       pageSize: layout.pageSize,
       pagePadding: padding,
       onPageChanged: readerVm.setPage,
+    );
+  }
+}
+
+class ErrorWidget extends StatelessWidget {
+  final String text;
+  final Widget? action;
+
+  const ErrorWidget({
+    super.key,
+    required this.text,
+    this.action,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.warning_amber_rounded, size: 48),
+          const SizedBox(height: 12),
+          Text(
+            text,
+            style: Theme.of(context).textTheme.titleMedium,
+            textAlign: TextAlign.center,
+          ),
+          if (action != null) ...[
+            const SizedBox(height: 16),
+            action!,
+          ],
+        ],
+      ),
     );
   }
 }

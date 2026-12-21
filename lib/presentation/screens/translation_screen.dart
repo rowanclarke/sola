@@ -23,6 +23,16 @@ class _TranslationScreenState extends State<TranslationScreen> {
   final TextEditingController _searchController = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final vm = context.read<TranslationSetupViewModel>();
+      await vm.init();
+      await vm.goToTranslationStep();
+    });
+  }
+
+  @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
