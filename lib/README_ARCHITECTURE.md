@@ -98,7 +98,7 @@ TranslationScreen
     → BibleRepository.serializeTranslation()
   → TranslationSetupViewModel.finishTranslationSelection()
     → SessionRepository.setCurrentTranslation()
-    → Navigate to ReaderScreen or ManageTranslationsScreen
+    → Current translation refreshes in Settings/Reader
 ```
 
 ### Reading with Search

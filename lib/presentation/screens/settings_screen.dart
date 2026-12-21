@@ -60,21 +60,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Consumer<TranslationsViewModel>(
       builder: (context, vm, _) {
         return SettingsCard(
-          label: 'Current translation',
+          label: 'Current Translation',
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-              child: Column(
-                children: [
-                  _buildCurrentTranslation(vm.current),
-                  const SizedBox(height: 14),
-                  _OutlinedAction(
-                    label: 'Manage translations',
-                    onTap: () => context.goToManageTranslations(),
-                  ),
-                ],
-              ),
-            ),
+            _buildCurrentTranslation(vm.current),
           ],
         );
       },
@@ -83,54 +71,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _buildCurrentTranslation(Translation? translation) {
     if (translation == null) {
-      return const Align(
-        alignment: Alignment.centerLeft,
-        child: Text(
-          'No translation selected',
-          style: TextStyle(fontSize: 15, color: _mid),
-        ),
+      return SettingsRow(
+        title: 'No translation selected',
+        showChevron: true,
+        onTap: () => context.goToTranslation(),
       );
     }
 
-    return Row(
-      children: [
-        _translationIcon(),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                translation.title,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: _ink,
-                ),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: 2),
-              Text(
-                _subtitle(translation),
-                style: const TextStyle(fontSize: 13, color: _mid),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _translationIcon() {
-    return Container(
-      width: 48,
-      height: 48,
-      decoration: BoxDecoration(
-        color: _ink,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: const Icon(Icons.menu_book_outlined, size: 22, color: Colors.white),
+    return SettingsRow(
+      title: translation.title,
+      subtitle: _subtitle(translation),
+      showChevron: true,
+      onTap: () => context.goToTranslation(),
     );
   }
 
@@ -340,34 +292,6 @@ class SettingsRow extends StatelessWidget {
             if (showChevron)
               const Icon(Icons.chevron_right, size: 18, color: _mid),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The stadium-outlined secondary action used under a card's content.
-class _OutlinedAction extends StatelessWidget {
-  final String label;
-  final VoidCallback onTap;
-
-  const _OutlinedAction({required this.label, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      height: 46,
-      child: OutlinedButton(
-        onPressed: onTap,
-        style: OutlinedButton.styleFrom(
-          foregroundColor: _ink,
-          side: const BorderSide(color: _line),
-          shape: const StadiumBorder(),
-        ),
-        child: Text(
-          label,
-          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
         ),
       ),
     );

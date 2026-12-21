@@ -37,7 +37,6 @@ class TranslationSetupViewModel extends ChangeNotifier {
 
   bool _isLoading = false;
   bool _initialized = false;
-  bool _returnToManageTranslations = false;
 
   TranslationSetupViewModel({
     required LanguageRepository languageRepository,
@@ -59,8 +58,6 @@ class TranslationSetupViewModel extends ChangeNotifier {
   String get translationQuery => _translationQuery;
   Translation? get selectedTranslation => _selectedTranslation;
   bool get isLoading => _isLoading;
-
-  bool get returnToManageTranslations => _returnToManageTranslations;
 
   DownloadState getDownloadState(String translationId) {
     return _downloadStates[translationId] ?? DownloadState.idle;
@@ -119,19 +116,6 @@ class TranslationSetupViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> startAddTranslation() async {
-    if (!_initialized) {
-      await init();
-    }
-    _returnToManageTranslations = true;
-    if (_detectedLanguageInfo != null &&
-        _detectedLanguageInfo!.translationCount > 0) {
-      _selectedLanguageCode = _detectedLanguageCode;
-      _selectedLanguageInfo = _detectedLanguageInfo;
-    }
-    await goToTranslationStep();
-  }
-
   Future<void> selectLanguage(String bcp47) async {
     _selectedLanguageCode = bcp47;
     _selectedLanguageInfo = await _languageRepository.getLanguageInfo(bcp47);
@@ -160,14 +144,11 @@ class TranslationSetupViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<bool> finishTranslationSelection() async {
-    if (_selectedTranslation == null) return _returnToManageTranslations;
+  Future<void> finishTranslationSelection() async {
+    if (_selectedTranslation == null) return;
     await _sessionRepository.setCurrentTranslation(_selectedTranslation!.id);
-    final returnToManage = _returnToManageTranslations;
-    _returnToManageTranslations = false;
 
     notifyListeners();
-    return returnToManage;
   }
 
   Future<void> searchLanguages(String query) async {

@@ -80,12 +80,6 @@ class TranslationsViewModel extends ChangeNotifier {
   /// session — the reader switching translation, for instance.
   void refresh() => notifyListeners();
 
-  /// Forgets the cached download list so the next [load] goes back to disk.
-  void invalidate() {
-    _libraryRepository.invalidateCache();
-    _downloaded = [];
-  }
-
   Future<void> addToSwitcher(String translationId) async {
     final ids = _ids();
     if (ids.contains(translationId)) return;

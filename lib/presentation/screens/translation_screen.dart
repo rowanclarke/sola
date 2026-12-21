@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/models/translation.dart';
-import '../viewmodels/translation_setup_viewmodel.dart';
-import '../widgets/selectable_list_row.dart';
-import '../widgets/searchable_list_view.dart';
 import '../../app/app_routes.dart';
+import '../../core/models/translation.dart';
+import '../viewmodels/reader_viewmodel.dart';
+import '../viewmodels/translation_setup_viewmodel.dart';
+import '../viewmodels/translations_viewmodel.dart';
+import '../widgets/selectable_list_row.dart';
+import 'settings_screen.dart' show SettingsHeader;
 
 const _ink = Color(0xFF18181b);
 const _mid = Color(0xFF71717a);
 const _bg = Color(0xFFFAFAFA);
+const _fill = Color(0xFFF4F4F5);
 const _line = Color(0xFFE4E4E7);
 
 class TranslationScreen extends StatefulWidget {
@@ -21,14 +24,16 @@ class TranslationScreen extends StatefulWidget {
 
 class _TranslationScreenState extends State<TranslationScreen> {
   final TextEditingController _searchController = TextEditingController();
+  String _query = '';
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      final vm = context.read<TranslationSetupViewModel>();
-      await vm.init();
-      await vm.goToTranslationStep();
+      final setup = context.read<TranslationSetupViewModel>();
+      await setup.init();
+      await setup.goToTranslationStep();
+      if (mounted) context.read<TranslationsViewModel>().load();
     });
   }
 
@@ -43,107 +48,190 @@ class _TranslationScreenState extends State<TranslationScreen> {
     return Scaffold(
       backgroundColor: _bg,
       body: SafeArea(
-        child: Consumer<TranslationSetupViewModel>(
-          builder: (context, vm, _) {
-            return Column(
-              children: [
-                _buildBackBar(context),
-                _buildHeader(vm),
-                Expanded(
-                  child: SearchableListView<Translation>(
-                    searchHint: 'Search translations...',
-                    searchController: _searchController,
-                    onSearchChanged: (q) => vm.searchTranslations(q),
-                    items: vm.filteredTranslations,
-                    itemBuilder: (context, translation) {
-                      final isSelected =
-                          vm.selectedTranslation?.id == translation.id;
-                      final downloadState =
-                          vm.getDownloadState(translation.id);
-                      return SelectableListRow(
-                        leading: _translationIcon(isSelected),
-                        title: translation.title,
-                        subtitle: translation.description,
-                        isSelected: isSelected,
-                        onTap: () {
-                          if (downloadState == DownloadState.ready) {
-                            vm.selectTranslation(translation);
-                          } else if (downloadState !=
-                              DownloadState.downloading) {
-                            vm.downloadTranslation(translation);
-                          }
-                        },
-                        trailing: _buildTrailing(
-                          vm,
-                          translation,
-                          isSelected,
-                          downloadState,
-                        ),
-                      );
-                    },
-                  ),
-                ),
-                _buildContinueButton(context, vm),
-              ],
-            );
-          },
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SettingsHeader(title: 'Select Translation'),
+            const Divider(height: 1, color: _line),
+            _buildSearch(),
+            Expanded(
+              child: Consumer2<TranslationsViewModel, TranslationSetupViewModel>(
+                builder: (context, translations, setup, _) {
+                  final downloaded = _filteredDownloaded(translations);
+                  final downloadedIds = {
+                    for (final t in translations.downloadedTranslations) t.id,
+                  };
+                  final available = [
+                    for (final t in setup.filteredTranslations)
+                      if (!downloadedIds.contains(t.id)) t,
+                  ];
+
+                  if (translations.isLoading && downloaded.isEmpty) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+
+                  return ListView(
+                    children: [
+                      _sectionTitle('Downloaded Translations'),
+                      if (downloaded.isEmpty)
+                        _emptyRow('No downloaded translations')
+                      else
+                        for (final translation in downloaded)
+                          _downloadedRow(translations, translation),
+                      _availableHeader(setup),
+                      if (available.isEmpty)
+                        _emptyRow('No available translations')
+                      else
+                        for (final translation in available)
+                          _availableRow(setup, translation),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _buildHeader(TranslationSetupViewModel vm) {
-    final langInfo = vm.selectedLanguageInfo;
+  Widget _buildSearch() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
+      child: TextField(
+        controller: _searchController,
+        onChanged: (query) {
+          setState(() => _query = query);
+          context.read<TranslationSetupViewModel>().searchTranslations(query);
+        },
+        decoration: InputDecoration(
+          hintText: 'Search translations...',
+          hintStyle: const TextStyle(color: _mid, fontSize: 14),
+          prefixIcon: const Icon(Icons.search, size: 18, color: _mid),
+          suffixIcon: _query.isNotEmpty
+              ? IconButton(
+                  icon: const Icon(Icons.close, size: 16, color: _mid),
+                  onPressed: () {
+                    _searchController.clear();
+                    setState(() => _query = '');
+                    context.read<TranslationSetupViewModel>().searchTranslations('');
+                  },
+                )
+              : null,
+          filled: true,
+          fillColor: _fill,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 10,
+          ),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: const BorderSide(color: _line),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: const BorderSide(color: _line),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: const BorderSide(color: _ink),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _sectionTitle(String title) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
+      child: Text(
+        title.toUpperCase(),
+        style: const TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.w600,
+          color: _mid,
+          letterSpacing: 1.2,
+        ),
+      ),
+    );
+  }
+
+  Widget _availableHeader(TranslationSetupViewModel setup) {
+    final language = setup.selectedLanguageInfo;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+      child: Row(
         children: [
-          const Text(
-            'Choose a translation',
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w700,
-              color: _ink,
-              letterSpacing: -0.5,
+          const Expanded(
+            child: Text(
+              'AVAILABLE TRANSLATIONS',
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                color: _mid,
+                letterSpacing: 1.2,
+              ),
             ),
           ),
-          if (langInfo != null) ...[
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                Icon(Icons.language, size: 12, color: _mid),
-                const SizedBox(width: 6),
-                Text(
-                  '${langInfo.nativeName} \u00b7 ${langInfo.description}',
-                  style: const TextStyle(fontSize: 12, color: _mid),
-                ),
-                const SizedBox(width: 6),
-                Text('\u00b7', style: TextStyle(fontSize: 12, color: _line)),
-                const SizedBox(width: 6),
-                Text(
-                  '${vm.filteredTranslations.length} available',
-                  style: const TextStyle(fontSize: 12, color: _mid),
-                ),
-              ],
+          OutlinedButton(
+            onPressed: () => context.goToLanguage(),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: _ink,
+              side: const BorderSide(color: _line),
+              visualDensity: VisualDensity.compact,
             ),
-          ],
+            child: Text(language?.description ?? 'Select language'),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildBackBar(BuildContext context) {
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(4, 4, 0, 0),
-        child: IconButton(
-          icon: const Icon(Icons.arrow_back, size: 20, color: _ink),
-          onPressed: () => context.goBack(),
-        ),
-      ),
+  Widget _downloadedRow(
+    TranslationsViewModel vm,
+    Translation translation,
+  ) {
+    final isCurrent = translation.id == vm.currentId;
+    return SelectableListRow(
+      leading: _translationIcon(isCurrent),
+      title: translation.title,
+      subtitle: translation.description,
+      isSelected: isCurrent,
+      onTap: () => _selectDownloaded(vm, translation.id),
     );
+  }
+
+  Widget _availableRow(TranslationSetupViewModel vm, Translation translation) {
+    final state = vm.getDownloadState(translation.id);
+    return SelectableListRow(
+      leading: _translationIcon(false),
+      title: translation.title,
+      subtitle: translation.description,
+      onTap: state == DownloadState.downloading
+          ? null
+          : () => _downloadAndSelect(vm, translation),
+      trailing: _availableTrailing(vm, translation, state),
+    );
+  }
+
+  Widget? _availableTrailing(
+    TranslationSetupViewModel vm,
+    Translation translation,
+    DownloadState state,
+  ) {
+    if (state == DownloadState.downloading) {
+      return SizedBox(
+        width: 22,
+        height: 22,
+        child: CircularProgressIndicator(
+          value: vm.getDownloadProgress(translation.id),
+          strokeWidth: 1.5,
+          backgroundColor: _line,
+          valueColor: const AlwaysStoppedAnimation<Color>(_ink),
+        ),
+      );
+    }
+    return const Icon(Icons.download, size: 18, color: _mid);
   }
 
   Widget _translationIcon(bool isSelected) {
@@ -163,139 +251,42 @@ class _TranslationScreenState extends State<TranslationScreen> {
     );
   }
 
-  // --------------- list item helpers ---------------
+  Widget _emptyRow(String text) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+      child: Text(text, style: const TextStyle(fontSize: 14, color: _mid)),
+    );
+  }
 
-  Widget? _buildTrailing(
+  List<Translation> _filteredDownloaded(TranslationsViewModel vm) {
+    if (_query.isEmpty) return vm.downloadedTranslations;
+    final q = _query.toLowerCase();
+    return vm.downloadedTranslations.where((t) {
+      return t.title.toLowerCase().contains(q) ||
+          t.id.toLowerCase().contains(q) ||
+          t.description.toLowerCase().contains(q);
+    }).toList();
+  }
+
+  Future<void> _selectDownloaded(
+    TranslationsViewModel vm,
+    String translationId,
+  ) async {
+    if (vm.currentId == translationId) return;
+    await context.read<ReaderViewModel>().prepareTranslationSwitch(translationId);
+    if (mounted) vm.refresh();
+  }
+
+  Future<void> _downloadAndSelect(
     TranslationSetupViewModel vm,
     Translation translation,
-    bool isSelected,
-    DownloadState state,
-  ) {
-    // Default trailing handles selected (check) and ready (empty circle).
-    if (isSelected || state == DownloadState.ready) return null;
-
-    const size = 22.0;
-
-    switch (state) {
-      case DownloadState.downloading:
-        final progress = vm.getDownloadProgress(translation.id);
-        return GestureDetector(
-          onTap: () => vm.cancelTranslation(),
-          child: SizedBox(
-            width: size,
-            height: size,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                SizedBox(
-                  width: size,
-                  height: size,
-                  child: CircularProgressIndicator(
-                    value: progress,
-                    strokeWidth: 1.5,
-                    backgroundColor: _line,
-                    valueColor: const AlwaysStoppedAnimation<Color>(_ink),
-                  ),
-                ),
-                const Icon(Icons.close, size: 10, color: _ink),
-              ],
-            ),
-          ),
-        );
-      case DownloadState.idle:
-        return Container(
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(color: _line, width: 1.5),
-          ),
-          child: const Icon(Icons.download, size: 13, color: _mid),
-        );
-      default:
-        return null;
+  ) async {
+    await vm.downloadTranslation(translation);
+    if (vm.getDownloadState(translation.id) != DownloadState.ready) return;
+    await vm.finishTranslationSelection();
+    if (mounted) {
+      final translations = context.read<TranslationsViewModel>();
+      await translations.load();
     }
-  }
-
-  // --------------- footer ---------------
-
-  Widget _buildContinueButton(BuildContext context, TranslationSetupViewModel vm) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: _line, width: 0.5)),
-        color: _bg,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _buildChangeLanguageButton(context, vm),
-          const SizedBox(height: 10),
-          _buildContinue(context, vm),
-        ],
-      ),
-    );
-  }
-
-  /// The list only ever shows one language, so getting to another one needs its
-  /// own way out.
-  Widget _buildChangeLanguageButton(
-    BuildContext context,
-    TranslationSetupViewModel vm,
-  ) {
-    return SizedBox(
-      width: double.infinity,
-      height: 44,
-      child: OutlinedButton(
-        onPressed: () {
-          context.goToLanguage();
-        },
-        style: OutlinedButton.styleFrom(
-          foregroundColor: _ink,
-          side: const BorderSide(color: _line),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
-        child: const Text(
-          'Change language',
-          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildContinue(BuildContext context, TranslationSetupViewModel vm) {
-    return SizedBox(
-      width: double.infinity,
-      height: 48,
-      child: ElevatedButton(
-        onPressed: vm.selectedTranslation != null
-            ? () async {
-                final returnToManage = await vm.finishTranslationSelection();
-                if (context.mounted) {
-                  if (returnToManage) {
-                    context.returnToManageTranslations();
-                  } else {
-                    context.goToReader();
-                  }
-                }
-              }
-            : null,
-        style: ElevatedButton.styleFrom(
-          backgroundColor: _ink,
-          foregroundColor: Colors.white,
-          disabledBackgroundColor: _line,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          elevation: 0,
-        ),
-        child: const Text(
-          'Continue',
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-        ),
-      ),
-    );
   }
 }
