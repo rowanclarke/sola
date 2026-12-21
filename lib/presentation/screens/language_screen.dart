@@ -10,7 +10,6 @@ import '../widgets/selectable_list_row.dart';
 const _ink = Color(0xFF18181b);
 const _mid = Color(0xFF71717a);
 const _bg = Color(0xFFFAFAFA);
-const _line = Color(0xFFE4E4E7);
 
 class LanguageScreen extends StatefulWidget {
   const LanguageScreen({super.key});
@@ -26,7 +25,7 @@ class _LanguageScreenState extends State<LanguageScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<TranslationSetupViewModel>().init();
+      context.read<TranslationSetupViewModel>().ensureInitialized();
     });
   }
 
@@ -67,12 +66,20 @@ class _LanguageScreenState extends State<LanguageScreen> {
                             ? '${lang.dialectName} · ${lang.translationCount} translations'
                             : '${lang.description} · ${lang.translationCount} translations',
                         isSelected: isSelected,
-                        onTap: () => vm.selectLanguage(lang.languageCode),
+                        trailing: const Icon(
+                          Icons.chevron_right,
+                          size: 20,
+                          color: _mid,
+                        ),
+                        onTap: () async {
+                          await vm.selectLanguage(lang.languageCode);
+                          await vm.goToTranslationStep();
+                          if (context.mounted) context.goBack();
+                        },
                       );
                     },
                   ),
                 ),
-                _buildContinueButton(context, vm),
               ],
             );
           },
@@ -134,44 +141,6 @@ class _LanguageScreenState extends State<LanguageScreen> {
           color: Colors.white,
           fontSize: 12,
           fontWeight: FontWeight.w700,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildContinueButton(BuildContext context, TranslationSetupViewModel vm) {
-    final info = vm.selectedLanguageInfo;
-    final label = info != null ? 'Continue in ${info.description}' : 'Continue';
-
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: _line, width: 0.5)),
-        color: _bg,
-      ),
-      child: SizedBox(
-        width: double.infinity,
-        height: 48,
-        child: ElevatedButton(
-          onPressed: vm.selectedLanguageCode != null
-              ? () async {
-                  await vm.goToTranslationStep();
-                  if (context.mounted) context.goToTranslation();
-                }
-              : null,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: _ink,
-            foregroundColor: Colors.white,
-            disabledBackgroundColor: _line,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            elevation: 0,
-          ),
-          child: Text(
-            label,
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-          ),
         ),
       ),
     );

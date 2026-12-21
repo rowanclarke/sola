@@ -31,7 +31,7 @@ class _TranslationScreenState extends State<TranslationScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final setup = context.read<TranslationSetupViewModel>();
-      await setup.init();
+      await setup.ensureInitialized();
       await setup.goToTranslationStep();
       if (mounted) context.read<TranslationsViewModel>().load();
     });

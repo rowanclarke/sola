@@ -67,7 +67,9 @@ class TranslationSetupViewModel extends ChangeNotifier {
     return _downloadProgress[translationId] ?? 0.0;
   }
 
-  Future<void> init() async {
+  Future<void> ensureInitialized() async {
+    if (_initialized) return;
+
     _isLoading = true;
     notifyListeners();
 
