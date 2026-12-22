@@ -88,6 +88,7 @@ class SelectableListRow extends StatelessWidget {
   final bool isSelected;
   final VoidCallback? onTap;
   final Widget? trailing;
+  final double? progress;
 
   const SelectableListRow({
     super.key,
@@ -97,27 +98,42 @@ class SelectableListRow extends StatelessWidget {
     this.isSelected = false,
     this.onTap,
     this.trailing,
+    this.progress,
   });
 
   @override
   Widget build(BuildContext context) {
+    final value = progress?.clamp(0.0, 1.0).toDouble();
+    final progressColor = Theme.of(context).colorScheme.primary.withAlpha(31);
     return InkWell(
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-        decoration: BoxDecoration(
-          color: isSelected ? _fill : Colors.transparent,
-          border: const Border(
-            bottom: BorderSide(color: _line, width: 0.5),
+      child: Stack(
+        children: [
+          if (value != null)
+            Positioned.fill(
+              child: FractionallySizedBox(
+                alignment: Alignment.centerLeft,
+                widthFactor: value,
+                child: Container(color: progressColor),
+              ),
+            ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+            decoration: BoxDecoration(
+              color: isSelected ? _fill : Colors.transparent,
+              border: const Border(
+                bottom: BorderSide(color: _line, width: 0.5),
+              ),
+            ),
+            child: SelectableRow(
+              leading: leading,
+              title: title,
+              subtitle: subtitle,
+              isSelected: isSelected,
+              trailing: trailing,
+            ),
           ),
-        ),
-        child: SelectableRow(
-          leading: leading,
-          title: title,
-          subtitle: subtitle,
-          isSelected: isSelected,
-          trailing: trailing,
-        ),
+        ],
       ),
     );
   }

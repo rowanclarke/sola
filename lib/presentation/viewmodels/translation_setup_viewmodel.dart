@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:dio/dio.dart';
@@ -9,7 +10,7 @@ import 'package:sola/data/repositories/language_repository.dart';
 import 'package:sola/data/repositories/library_repository.dart';
 import 'package:sola/data/repositories/session_repository.dart';
 
-enum DownloadState { idle, downloading, ready }
+enum DownloadState { idle, downloading, serializing, ready }
 
 class TranslationSetupViewModel extends ChangeNotifier {
   final LanguageRepository _languageRepository;
@@ -33,6 +34,7 @@ class TranslationSetupViewModel extends ChangeNotifier {
   final Map<String, DownloadState> _downloadStates = {};
   final Map<String, double> _downloadProgress = {};
   CancelToken? _cancelToken;
+  Completer<void>? _cancelSerialization;
   String? _downloadingId;
 
   bool _isLoading = false;
@@ -133,11 +135,13 @@ class TranslationSetupViewModel extends ChangeNotifier {
     _filteredTranslations = _allTranslationsForLanguage;
     _selectedTranslation = null;
 
-    // Re-read what is on disk each time in: anything downloaded since should
-    // show as ready rather than offering to download again.
+    // Disk is the durable state: complete serialization is ready; anything
+    // partial retries from the available list.
     final downloaded = await _libraryRepository.getDownloadedTranslations();
     for (final t in downloaded) {
-      _downloadStates[t.id] = DownloadState.ready;
+      _downloadStates[t.id] = await _bibleRepository.hasSerializedTranslation(t.id)
+          ? DownloadState.ready
+          : DownloadState.idle;
     }
 
     // Persist language selection
@@ -186,9 +190,9 @@ class TranslationSetupViewModel extends ChangeNotifier {
       return;
     }
 
+    _downloadingId = translation.id;
     _cancelToken?.cancel();
     _cancelToken = CancelToken();
-    _downloadingId = translation.id;
     _downloadStates[translation.id] = DownloadState.downloading;
     _downloadProgress[translation.id] = 0.0;
     notifyListeners();
@@ -202,12 +206,26 @@ class TranslationSetupViewModel extends ChangeNotifier {
           notifyListeners();
         },
       );
-      await _bibleRepository.serializeTranslation(translation.id);
+      _cancelToken = null;
+      _cancelSerialization = Completer<void>();
+      _downloadStates[translation.id] = DownloadState.serializing;
+      _downloadProgress[translation.id] = 0.0;
+      notifyListeners();
+
+      await _bibleRepository.serializeTranslation(
+        translation.id,
+        cancelSignal: _cancelSerialization,
+        onProgress: (progress) {
+          _downloadProgress[translation.id] = progress;
+          notifyListeners();
+        },
+      );
       _downloadStates[translation.id] = DownloadState.ready;
       _downloadProgress.remove(translation.id);
       _selectedTranslation = translation;
       _downloadingId = null;
       _cancelToken = null;
+      _cancelSerialization = null;
       debugPrint('[TranslationSetupVM] Downloaded ${translation.id}');
     } on DioException catch (e) {
       if (e.type == DioExceptionType.cancel) {
@@ -219,11 +237,20 @@ class TranslationSetupViewModel extends ChangeNotifier {
       _downloadProgress.remove(translation.id);
       _downloadingId = null;
       _cancelToken = null;
+      _cancelSerialization = null;
+    } on SerializationCancelled {
+      debugPrint('[TranslationSetupVM] Serialization cancelled: ${translation.id}');
+      _downloadStates[translation.id] = DownloadState.idle;
+      _downloadProgress.remove(translation.id);
+      _downloadingId = null;
+      _cancelToken = null;
+      _cancelSerialization = null;
     } catch (e) {
       _downloadStates[translation.id] = DownloadState.idle;
       _downloadProgress.remove(translation.id);
       _downloadingId = null;
       _cancelToken = null;
+      _cancelSerialization = null;
       debugPrint('[TranslationSetupVM] Download error: $e');
     }
 
@@ -231,10 +258,14 @@ class TranslationSetupViewModel extends ChangeNotifier {
   }
 
   void cancelTranslation() {
-    if (_cancelToken != null && _downloadingId != null) {
-      _cancelToken!.cancel();
-      _downloadStates[_downloadingId!] = DownloadState.idle;
-      _downloadProgress.remove(_downloadingId!);
+    if (_downloadingId != null) {
+      final id = _downloadingId!;
+      _cancelToken?.cancel();
+      if (_cancelSerialization?.isCompleted == false) {
+        _cancelSerialization!.complete();
+      }
+      _downloadStates[id] = DownloadState.idle;
+      _downloadProgress.remove(id);
       _downloadingId = null;
       _cancelToken = null;
       notifyListeners();

@@ -1,3 +1,4 @@
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:rust/rust.dart' as rust;
@@ -76,28 +77,22 @@ RenderOutput renderInBackground(RenderInput input) {
   return output;
 }
 
-class SerializeInput {
-  final Map<String, String> usfmFiles;
+class SerializeBookOutput {
+  final String id;
+  final Uint8List bytes;
 
-  SerializeInput({required this.usfmFiles});
+  SerializeBookOutput({required this.id, required this.bytes});
 }
 
-class SerializeOutput {
-  final Map<String, Uint8List> serializedBooks;
-
-  SerializeOutput({required this.serializedBooks});
-}
-
-SerializeOutput serializeInBackground(SerializeInput input) {
-  print('[Isolate] Serializing ${input.usfmFiles.length} USFM files...');
-  final result = <String, Uint8List>{};
-  for (final entry in input.usfmFiles.entries) {
-    final bytes = rust.serializeUsfm(entry.value);
+void serializeBookInBackground(List<Object?> input) {
+  final sendPort = input[0] as SendPort;
+  final usfm = input[1] as String;
+  try {
+    final bytes = rust.serializeUsfm(usfm);
     final book = rust.getArchivedBook(bytes);
     final id = rust.getBookIdentifier(book);
-    result[id] = bytes;
-    print('[Isolate] Serialized: $id');
+    sendPort.send(['ok', id, bytes]);
+  } catch (e, stack) {
+    sendPort.send(['error', e.toString(), stack.toString()]);
   }
-  print('[Isolate] Serialization complete: ${result.length} books');
-  return SerializeOutput(serializedBooks: result);
 }

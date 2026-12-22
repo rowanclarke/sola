@@ -57,13 +57,13 @@ class _TranslationScreenState extends State<TranslationScreen> {
             Expanded(
               child: Consumer2<TranslationsViewModel, TranslationSetupViewModel>(
                 builder: (context, translations, setup, _) {
-                  final downloaded = _filteredDownloaded(translations);
-                  final downloadedIds = {
-                    for (final t in translations.downloadedTranslations) t.id,
-                  };
+                  final downloaded = _filteredDownloaded(translations, setup);
+                  final downloadedIds = {for (final t in downloaded) t.id};
                   final available = [
                     for (final t in setup.filteredTranslations)
-                      if (!downloadedIds.contains(t.id)) t,
+                      if (!downloadedIds.contains(t.id) &&
+                          setup.getDownloadState(t.id) != DownloadState.serializing)
+                        t,
                   ];
 
                   if (translations.isLoading && downloaded.isEmpty) {
@@ -77,7 +77,7 @@ class _TranslationScreenState extends State<TranslationScreen> {
                         _emptyRow('No downloaded translations')
                       else
                         for (final translation in downloaded)
-                          _downloadedRow(translations, translation),
+                          _downloadedRow(translations, setup, translation),
                       _availableHeader(setup),
                       if (available.isEmpty)
                         _emptyRow('No available translations')
@@ -189,16 +189,23 @@ class _TranslationScreenState extends State<TranslationScreen> {
 
   Widget _downloadedRow(
     TranslationsViewModel vm,
+    TranslationSetupViewModel setup,
     Translation translation,
   ) {
     final isCurrent = translation.id == vm.currentId;
+    final state = setup.getDownloadState(translation.id);
     return SelectableListRow(
       leading: _translationIcon(isCurrent),
       title: translation.title,
       subtitle: translation.description,
       isSelected: isCurrent,
-      onTap: () => _selectDownloaded(vm, translation.id),
-      trailing: const Icon(Icons.chevron_right, size: 20, color: _mid),
+      onTap: state == DownloadState.serializing
+          ? null
+          : () => _selectDownloaded(vm, translation.id),
+      trailing: _downloadTrailing(setup, state),
+      progress: state == DownloadState.serializing
+          ? setup.getDownloadProgress(translation.id)
+          : null,
     );
   }
 
@@ -208,11 +215,21 @@ class _TranslationScreenState extends State<TranslationScreen> {
       leading: _translationIcon(false),
       title: translation.title,
       subtitle: translation.description,
-      onTap: state == DownloadState.downloading
-          ? null
-          : () => _download(vm, translation),
       trailing: _availableTrailing(vm, translation, state),
+      progress: state == DownloadState.downloading
+          ? vm.getDownloadProgress(translation.id)
+          : null,
     );
+  }
+
+  Widget? _downloadTrailing(
+    TranslationSetupViewModel vm,
+    DownloadState state,
+  ) {
+    if (state == DownloadState.serializing) {
+      return _cancelButton(vm);
+    }
+    return const Icon(Icons.chevron_right, size: 20, color: _mid);
   }
 
   Widget? _availableTrailing(
@@ -221,18 +238,25 @@ class _TranslationScreenState extends State<TranslationScreen> {
     DownloadState state,
   ) {
     if (state == DownloadState.downloading) {
-      return SizedBox(
-        width: 22,
-        height: 22,
-        child: CircularProgressIndicator(
-          value: vm.getDownloadProgress(translation.id),
-          strokeWidth: 1.5,
-          backgroundColor: _line,
-          valueColor: const AlwaysStoppedAnimation<Color>(_ink),
-        ),
-      );
+      return _cancelButton(vm);
     }
-    return const Icon(Icons.download, size: 18, color: _mid);
+    return _downloadButton(vm, translation);
+  }
+
+  Widget _cancelButton(TranslationSetupViewModel vm) {
+    return IconButton(
+      icon: const Icon(Icons.close, size: 18, color: _mid),
+      visualDensity: VisualDensity.compact,
+      onPressed: vm.cancelTranslation,
+    );
+  }
+
+  Widget _downloadButton(TranslationSetupViewModel vm, Translation translation) {
+    return IconButton(
+      icon: const Icon(Icons.download, size: 18, color: _mid),
+      visualDensity: VisualDensity.compact,
+      onPressed: () => _download(vm, translation),
+    );
   }
 
   Widget _translationIcon(bool isSelected) {
@@ -259,10 +283,39 @@ class _TranslationScreenState extends State<TranslationScreen> {
     );
   }
 
-  List<Translation> _filteredDownloaded(TranslationsViewModel vm) {
-    if (_query.isEmpty) return vm.downloadedTranslations;
+  List<Translation> _filteredDownloaded(
+    TranslationsViewModel vm,
+    TranslationSetupViewModel setup,
+  ) {
+    final visibleIds = {for (final t in setup.filteredTranslations) t.id};
+    final downloaded = [
+      for (final t in vm.downloadedTranslations)
+        if (!visibleIds.contains(t.id) ||
+            setup.getDownloadState(t.id) == DownloadState.ready)
+          t,
+    ];
+    final ids = {for (final t in downloaded) t.id};
+    for (final t in setup.filteredTranslations) {
+      final state = setup.getDownloadState(t.id);
+      if (state == DownloadState.serializing && ids.add(t.id)) {
+        downloaded.add(t);
+      }
+    }
+    final order = {
+      for (var i = 0; i < setup.filteredTranslations.length; i++)
+        setup.filteredTranslations[i].id: i,
+    };
+    downloaded.sort((a, b) {
+      final aIndex = order[a.id];
+      final bIndex = order[b.id];
+      if (aIndex == null && bIndex == null) return 0;
+      if (aIndex == null) return 1;
+      if (bIndex == null) return -1;
+      return aIndex.compareTo(bIndex);
+    });
+    if (_query.isEmpty) return downloaded;
     final q = _query.toLowerCase();
-    return vm.downloadedTranslations.where((t) {
+    return downloaded.where((t) {
       return t.title.toLowerCase().contains(q) ||
           t.id.toLowerCase().contains(q) ||
           t.description.toLowerCase().contains(q);
@@ -285,7 +338,6 @@ class _TranslationScreenState extends State<TranslationScreen> {
     Translation translation,
   ) async {
     await vm.downloadTranslation(translation);
-    if (vm.getDownloadState(translation.id) != DownloadState.ready) return;
     if (mounted) {
       final translations = context.read<TranslationsViewModel>();
       await translations.load();
