@@ -59,14 +59,16 @@ class BibleRepository {
   }
 
   Future<bool> hasSerializedTranslation(String translationId) async {
-    final usfmCount = (await _fileService.listDirectory('library/$translationId'))
-        .where((f) => f.endsWith('.usfm'))
-        .length;
-    if (usfmCount == 0) return false;
-    final serializedCount = (await _fileService.listDirectory(
-      'serialized/$translationId',
-    )).length;
-    return serializedCount >= usfmCount;
+    return await hasSerializedOutput(translationId) &&
+        !await hasPendingDownloadedTranslation(translationId);
+  }
+
+  Future<bool> hasSerializedOutput(String translationId) async {
+    return (await _fileService.listDirectory('serialized/$translationId')).isNotEmpty;
+  }
+
+  Future<bool> hasPendingDownloadedTranslation(String translationId) async {
+    return (await _fileService.listDirectory('library/$translationId')).isNotEmpty;
   }
 
   Future<void> serializeTranslation(
@@ -81,8 +83,12 @@ class BibleRepository {
     debugPrint(
       '[BibleRepo] Serializing ${usfmFiles.length} USFM files for $translationId',
     );
-    // Check if already serialized (all books cached or on disk)
-    if (usfmFiles.isEmpty) return;
+    if (usfmFiles.isEmpty) {
+      if (await hasSerializedOutput(translationId)) {
+        await _fileService.deleteDirectory('library/$translationId');
+      }
+      return;
+    }
 
     for (var i = 0; i < usfmFiles.length; i++) {
       if (cancelSignal?.isCompleted == true) throw const SerializationCancelled();
@@ -90,20 +96,16 @@ class BibleRepository {
       final content = await _fileService.readFile(
         'library/$translationId/$file',
       );
-      final bookId = _bookIdFromUsfm(content);
-      if (bookId != null && await _hasSerializedBook(translationId, bookId)) {
-        debugPrint('[BibleRepo] Serialization cache hit: $translationId/$bookId');
-        onProgress?.call((i + 1) / usfmFiles.length);
-        continue;
-      }
       final output = await _serializeBook(content, cancelSignal);
       await saveSerializedBook(
         translationId: translationId,
         bookId: output.id,
         data: output.bytes,
       );
+      await _fileService.deleteFile('library/$translationId/$file');
       onProgress?.call((i + 1) / usfmFiles.length);
     }
+    await _fileService.deleteDirectory('library/$translationId');
     debugPrint(
       '[BibleRepo] Serialization complete: ${usfmFiles.length} books',
     );
@@ -151,17 +153,6 @@ class BibleRepository {
 
   String _getSerializedBookPath(String translationId, String bookId) {
     return 'serialized/$translationId/$bookId';
-  }
-
-  Future<bool> _hasSerializedBook(String translationId, String bookId) async {
-    final key = '$translationId/$bookId';
-    return _serializationCache.containsKey(key) ||
-        await _fileService.fileExists(_getSerializedBookPath(translationId, bookId));
-  }
-
-  String? _bookIdFromUsfm(String usfm) {
-    assert(RegExp(r'^\\id\s+(\S+)', multiLine: true).firstMatch(r'\id GEN')?.group(1) == 'GEN');
-    return RegExp(r'^\\id\s+(\S+)', multiLine: true).firstMatch(usfm)?.group(1);
   }
 }
 

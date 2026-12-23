@@ -68,6 +68,17 @@ class LibraryRepository {
     return list;
   }
 
+  Future<List<Translation>> getSerializedTranslations() async {
+    final available = await getAvailableTranslations();
+    final pending = (await _fileService.listDirectory('library')).toSet();
+    final serialized = (await _fileService.listDirectory('serialized')).toSet();
+    final list = available
+        .where((t) => serialized.contains(t.id) && !pending.contains(t.id))
+        .toList();
+    debugPrint('[LibraryRepo] Found ${list.length} serialized translations');
+    return list;
+  }
+
   Future<void> downloadTranslation(
     String translationId, {
     CancelToken? cancelToken,

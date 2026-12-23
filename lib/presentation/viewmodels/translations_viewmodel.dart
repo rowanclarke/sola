@@ -66,7 +66,7 @@ class TranslationsViewModel extends ChangeNotifier {
     _isLoading = true;
     notifyListeners();
     try {
-      _downloaded = await _libraryRepository.getDownloadedTranslations();
+      _downloaded = await _libraryRepository.getSerializedTranslations();
       await _reconcile();
     } catch (e) {
       debugPrint('[TranslationsVM] Failed to load translations: $e');

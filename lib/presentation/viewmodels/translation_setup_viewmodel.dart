@@ -143,6 +143,9 @@ class TranslationSetupViewModel extends ChangeNotifier {
           ? DownloadState.ready
           : DownloadState.idle;
     }
+    for (final t in await _libraryRepository.getSerializedTranslations()) {
+      _downloadStates[t.id] = DownloadState.ready;
+    }
 
     // Persist language selection
     await _sessionRepository.setCurrentLanguage(_selectedLanguageCode!);
@@ -198,14 +201,16 @@ class TranslationSetupViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      await _libraryRepository.downloadTranslation(
-        translation.id,
-        cancelToken: _cancelToken,
-        onProgress: (progress) {
-          _downloadProgress[translation.id] = progress;
-          notifyListeners();
-        },
-      );
+      if (!await _bibleRepository.hasPendingDownloadedTranslation(translation.id)) {
+        await _libraryRepository.downloadTranslation(
+          translation.id,
+          cancelToken: _cancelToken,
+          onProgress: (progress) {
+            _downloadProgress[translation.id] = progress;
+            notifyListeners();
+          },
+        );
+      }
       _cancelToken = null;
       _cancelSerialization = Completer<void>();
       _downloadStates[translation.id] = DownloadState.serializing;
@@ -220,6 +225,7 @@ class TranslationSetupViewModel extends ChangeNotifier {
           notifyListeners();
         },
       );
+      _libraryRepository.invalidateCache();
       _downloadStates[translation.id] = DownloadState.ready;
       _downloadProgress.remove(translation.id);
       _selectedTranslation = translation;
@@ -239,6 +245,7 @@ class TranslationSetupViewModel extends ChangeNotifier {
       _cancelToken = null;
       _cancelSerialization = null;
     } on SerializationCancelled {
+      _libraryRepository.invalidateCache();
       debugPrint('[TranslationSetupVM] Serialization cancelled: ${translation.id}');
       _downloadStates[translation.id] = DownloadState.idle;
       _downloadProgress.remove(translation.id);
@@ -246,6 +253,7 @@ class TranslationSetupViewModel extends ChangeNotifier {
       _cancelToken = null;
       _cancelSerialization = null;
     } catch (e) {
+      _libraryRepository.invalidateCache();
       _downloadStates[translation.id] = DownloadState.idle;
       _downloadProgress.remove(translation.id);
       _downloadingId = null;
