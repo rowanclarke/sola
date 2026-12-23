@@ -54,8 +54,12 @@ class _ReaderScreenState extends State<ReaderScreen> {
     if (translationId == null) return;
 
     final loadKey = '$translationId/${readerVm.currentBookId}-${config.cacheKey}';
+    final renderKey = '$translationId/${config.cacheKey}';
     if (_pendingLoadKey == loadKey) return;
-    if (readerVm.loadedKey == loadKey && readerVm.book != null) {
+    if (readerVm.isLoading) return;
+    if (readerVm.loadedKey == loadKey &&
+        readerVm.renderedKey == renderKey &&
+        readerVm.book != null) {
       return;
     }
     _pendingLoadKey = loadKey;

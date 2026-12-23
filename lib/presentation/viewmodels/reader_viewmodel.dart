@@ -35,6 +35,9 @@ class ReaderViewModel extends ChangeNotifier {
   String? get error => _error;
   RenderedTranslation? get renderedTranslation => _renderedTranslation;
   String? get loadedKey => _currentCacheKey;
+  String? get renderedKey => _renderedTranslation == null
+      ? null
+      : '${_renderedTranslation!.translationId}/${_renderedTranslation!.config.cacheKey}';
   String? get currentTranslationId =>
       _sessionRepository.currentSession.currentTranslationId;
   bool get hasSession {

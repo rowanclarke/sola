@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/foundation.dart';
 import 'package:rust/rust.dart' as rust;
 import 'package:sola/core/models/index.dart';
@@ -42,9 +44,8 @@ class SearchRepository {
 
     // Reference search comes straight out of the rendered output, so bring it
     // up first — it is ready while the model is still downloading.
-    final indicesBytesList = [
-      for (final book in renderedTranslation.books) book.indicesBytes,
-    ];
+    final indicesBytesList = _indices(renderedTranslation);
+    _references?.dispose();
     _references = rust.ReferenceIndex.build(indicesBytesList);
     debugPrint('[SearchRepo] Reference index ready (${indicesBytesList.length} books)');
 
@@ -71,6 +72,10 @@ class SearchRepository {
     );
     debugPrint('[SearchRepo] Search ready');
   }
+
+  List<Uint8List> _indices(RenderedTranslation renderedTranslation) => [
+    for (final book in renderedTranslation.books) book.indicesBytes,
+  ];
 
   /// Reference matches for [query], best first, or empty when it names no book.
   List<Index> lookupReference(String query, {int limit = 5}) {

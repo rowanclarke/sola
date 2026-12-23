@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 
@@ -36,6 +37,10 @@ class RendererRepository {
   final FileService _fileService;
   final RendererService _rendererService;
   final BibleRepository _bibleRepository;
+  final List<_RenderJob> _renderQueue = [];
+  final Map<String, _RenderJob> _renderJobs = {};
+  final Map<String, Future<RenderedTranslation>> _renderingTranslations = {};
+  bool _isDrainingRenderQueue = false;
 
   /// Open books, least recently used first.
   final LinkedHashMap<String, BookPages> _openBooks = LinkedHashMap();
@@ -67,9 +72,74 @@ class RendererRepository {
     String bookId,
     PageRenderConfig config, [
     Uint8List? bytes,
+    bool priority = false,
   ]) async {
     final dir = _bookDir(translationId, bookId, config);
+    if (await _fileService.fileExists('$dir/page_offsets')) {
+      debugPrint('[RendererRepo] Disk cache hit: $dir');
+      return dir;
+    }
 
+    final key = '$translationId/$bookId-${config.cacheKey}';
+    final existing = _renderJobs[key];
+    if (existing != null) {
+      if (priority && !existing.started) {
+        _renderQueue.remove(existing);
+        _renderQueue.insert(0, existing);
+      }
+      return existing.completer.future;
+    }
+
+    final job = _RenderJob(
+      key: key,
+      translationId: translationId,
+      bookId: bookId,
+      config: config,
+      bytes: bytes,
+    );
+    _renderJobs[key] = job;
+    if (priority) {
+      _renderQueue.insert(0, job);
+    } else {
+      _renderQueue.add(job);
+    }
+    _drainRenderQueue();
+    return job.completer.future;
+  }
+
+  void _drainRenderQueue() {
+    if (_isDrainingRenderQueue) return;
+    _isDrainingRenderQueue = true;
+    () async {
+      while (_renderQueue.isNotEmpty) {
+        final job = _renderQueue.removeAt(0);
+        job.started = true;
+        try {
+          final dir = await _renderBookNow(
+            job.translationId,
+            job.bookId,
+            job.config,
+            job.bytes,
+          );
+          job.completer.complete(dir);
+        } catch (e, stack) {
+          job.completer.completeError(e, stack);
+        } finally {
+          _renderJobs.remove(job.key);
+        }
+      }
+      _isDrainingRenderQueue = false;
+      if (_renderQueue.isNotEmpty) _drainRenderQueue();
+    }();
+  }
+
+  Future<String> _renderBookNow(
+    String translationId,
+    String bookId,
+    PageRenderConfig config, [
+    Uint8List? bytes,
+  ]) async {
+    final dir = _bookDir(translationId, bookId, config);
     if (await _fileService.fileExists('$dir/page_offsets')) {
       debugPrint('[RendererRepo] Disk cache hit: $dir');
       return dir;
@@ -132,7 +202,7 @@ class RendererRepository {
       return open;
     }
 
-    final dir = await _renderBook(translationId, bookId, config);
+    final dir = await _renderBook(translationId, bookId, config, null, true);
     final book = await BookPages.open(
       pagesPath: _fileService.resolve('$dir/pages'),
       offsets: await _fileService.readBytes('$dir/page_offsets'),
@@ -169,6 +239,25 @@ class RendererRepository {
     required String translationId,
     required PageRenderConfig config,
   }) async {
+    final key = '$translationId/${config.cacheKey}';
+    final inflight = _renderingTranslations[key];
+    if (inflight != null) return inflight;
+
+    final future = _renderAllUncached(translationId: translationId, config: config);
+    _renderingTranslations[key] = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_renderingTranslations[key], future)) {
+        _renderingTranslations.remove(key);
+      }
+    }
+  }
+
+  Future<RenderedTranslation> _renderAllUncached({
+    required String translationId,
+    required PageRenderConfig config,
+  }) async {
     final bookIds = await availableBooks(translationId);
 
     final cached = await _readManifest(translationId, config, bookIds);
@@ -177,34 +266,25 @@ class RendererRepository {
       return cached;
     }
 
-    // No manifest: make sure every book is rendered, then read back the totals.
-    // Book bytes are fetched per book so a translation that is already rendered
-    // never loads them at all.
+    // No manifest: enqueue the whole translation. The queue is serial, and a
+    // direct navigation can move its book ahead of work that has not started.
+    final dirs = {
+      for (final bookId in bookIds) bookId: _renderBook(translationId, bookId, config),
+    };
+
     final books = <RenderedBookInfo>[];
     for (final bookId in bookIds) {
-      final dir = await _renderBook(translationId, bookId, config);
-
-      final offsets = await _fileService.readBytes('$dir/page_offsets');
-      final pageCount = PageIndex.parse(offsets).pageCount;
-
-      final indicesBytes = await _fileService.readBytes('$dir/indices');
-      final title = _rendererService.getBookTitle(indicesBytes);
-
-      List<String> verseRanges;
-      if (await _fileService.fileExists('$dir/verse_ranges')) {
-        final vrBytes = await _fileService.readBytes('$dir/verse_ranges');
-        verseRanges = utf8.decode(vrBytes).split('\n');
-      } else {
-        verseRanges = List.filled(pageCount, '');
+      final dir = await dirs[bookId]!;
+      try {
+        books.add(await _readRenderedBookInfo(dir, bookId));
+      } catch (e) {
+        debugPrint('[RendererRepo] Re-rendering unreadable $bookId cache: $e');
+        await _fileService.deleteDirectory(dir);
+        books.add(await _readRenderedBookInfo(
+          await _renderBook(translationId, bookId, config),
+          bookId,
+        ));
       }
-
-      books.add(RenderedBookInfo(
-        bookId: bookId,
-        pageCount: pageCount,
-        title: title,
-        verseRanges: verseRanges,
-        indicesBytes: indicesBytes,
-      ));
     }
 
     // The serialized USFM is only an input to rendering; nothing reads it once
@@ -218,6 +298,26 @@ class RendererRepository {
     );
     await _writeManifest(rendered);
     return rendered;
+  }
+
+  Future<RenderedBookInfo> _readRenderedBookInfo(String dir, String bookId) async {
+    final offsets = await _fileService.readBytes('$dir/page_offsets');
+    final pageCount = PageIndex.parse(offsets).pageCount;
+
+    final indicesBytes = await _fileService.readBytes('$dir/indices');
+    final title = _rendererService.getBookTitle(indicesBytes);
+
+    final verseRanges = await _fileService.fileExists('$dir/verse_ranges')
+        ? utf8.decode(await _fileService.readBytes('$dir/verse_ranges')).split('\n')
+        : List.filled(pageCount, '');
+
+    return RenderedBookInfo(
+      bookId: bookId,
+      pageCount: pageCount,
+      title: title,
+      verseRanges: verseRanges,
+      indicesBytes: indicesBytes,
+    );
   }
 
   List<String> _inCanonicalOrder(List<String> bookIds) {
@@ -248,12 +348,14 @@ class RendererRepository {
       for (final book in books) {
         final bookId = book['id'] as String;
         final dir = _bookDir(translationId, bookId, config);
+        final indicesBytes = await _fileService.readBytes('$dir/indices');
+        _rendererService.getBookTitle(indicesBytes);
         result.add(RenderedBookInfo(
           bookId: bookId,
           pageCount: book['pageCount'] as int,
           title: book['title'] as String,
           verseRanges: (book['verseRanges'] as List).cast<String>(),
-          indicesBytes: await _fileService.readBytes('$dir/indices'),
+          indicesBytes: indicesBytes,
         ));
       }
       // A manifest for a different set of books says nothing about this one.
@@ -300,4 +402,22 @@ class RendererRepository {
       await book.close();
     }
   }
+}
+
+class _RenderJob {
+  final String key;
+  final String translationId;
+  final String bookId;
+  final PageRenderConfig config;
+  final Uint8List? bytes;
+  final Completer<String> completer = Completer<String>();
+  bool started = false;
+
+  _RenderJob({
+    required this.key,
+    required this.translationId,
+    required this.bookId,
+    required this.config,
+    this.bytes,
+  });
 }
