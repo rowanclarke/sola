@@ -23,6 +23,7 @@ class SearchViewModel extends ChangeNotifier {
   Timer? _debounceTimer;
   bool _isSearching = false;
   int _queryVersion = 0;
+  int _loadVersion = 0;
 
   static const _debounceDuration = Duration(milliseconds: 400);
 
@@ -41,6 +42,21 @@ class SearchViewModel extends ChangeNotifier {
   bool get isModelReady => _isModelReady;
   bool get isSearching => _isSearching;
 
+  void invalidate() {
+    _debounceTimer?.cancel();
+    _queryVersion++;
+    _loadVersion++;
+    _searchRepository.dispose();
+    _results = [];
+    _error = null;
+    _isModelLoading = false;
+    _isModelReady = false;
+    _isSearching = false;
+    _loadedTranslationId = null;
+    _loadedRenderKey = null;
+    notifyListeners();
+  }
+
   Future<void> initSearch({
     required RenderedTranslation renderedTranslation,
   }) async {
@@ -49,6 +65,7 @@ class SearchViewModel extends ChangeNotifier {
     final currentTranslationId =
         _sessionRepository.currentSession.currentTranslationId;
     final renderKey = renderedTranslation.config.cacheKey;
+    final loadVersion = _loadVersion;
 
     // Skip if already loaded for this exact rendered translation.
     if (_isModelReady &&
@@ -81,18 +98,22 @@ class SearchViewModel extends ChangeNotifier {
         searchInfo: SearchInfo.defaultSearch,
         renderedTranslation: renderedTranslation,
       );
+      if (loadVersion != _loadVersion) return;
       _isModelReady = true;
       _loadedTranslationId = currentTranslationId;
       _loadedRenderKey = renderKey;
       debugPrint('[SearchVM] Search ready for $currentTranslationId');
     } catch (e) {
+      if (loadVersion != _loadVersion) return;
       debugPrint('[SearchVM] Search init error: $e');
       _error = 'Failed to initialize search: $e';
       _loadedTranslationId = null;
       _loadedRenderKey = null;
     } finally {
-      _isModelLoading = false;
-      notifyListeners();
+      if (loadVersion == _loadVersion) {
+        _isModelLoading = false;
+        notifyListeners();
+      }
     }
   }
 

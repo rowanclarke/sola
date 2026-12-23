@@ -4,12 +4,16 @@ class PaletteAction {
   final IconData icon;
   final String label;
   final VoidCallback onSelected;
+  final bool Function()? disabledWhen;
 
   const PaletteAction({
     required this.icon,
     required this.label,
     required this.onSelected,
+    this.disabledWhen,
   });
+
+  bool get isDisabled => disabledWhen?.call() ?? false;
 }
 
 /// Swipe down anywhere on [child], slide to an action, and release to select.
@@ -75,14 +79,15 @@ class _PaletteContextMenuState extends State<PaletteContextMenu>
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 220),
-    )
-      ..addListener(() => setState(() => _progress = _controller.value))
-      ..addStatusListener((status) {
-        if (status == AnimationStatus.dismissed) _resetSelection();
-      });
+    _controller =
+        AnimationController(
+            vsync: this,
+            duration: const Duration(milliseconds: 220),
+          )
+          ..addListener(() => setState(() => _progress = _controller.value))
+          ..addStatusListener((status) {
+            if (status == AnimationStatus.dismissed) _resetSelection();
+          });
   }
 
   @override
@@ -106,28 +111,32 @@ class _PaletteContextMenuState extends State<PaletteContextMenu>
       _closing = false;
     }
 
-    final nextCol =
-        (_selection.dx + details.delta.dx / extent * _dragGain)
-            .clamp(0.0, maxCol);
+    final nextCol = (_selection.dx + details.delta.dx / extent * _dragGain)
+        .clamp(0.0, maxCol);
 
     if (_controller.value < 1) {
       setState(() => _selection = Offset(nextCol, _selection.dy));
       if (verticalDelta <= 0) {
-        _controller.value = (_controller.value + verticalDelta / travel)
-            .clamp(0.0, 1.0);
+        _controller.value = (_controller.value + verticalDelta / travel).clamp(
+          0.0,
+          1.0,
+        );
         return;
       }
 
       final neededToOpen = (1 - _controller.value) * travel;
-      _controller.value = (_controller.value + verticalDelta / travel)
-          .clamp(0.0, 1.0);
+      _controller.value = (_controller.value + verticalDelta / travel).clamp(
+        0.0,
+        1.0,
+      );
       verticalDelta -= neededToOpen;
       if (verticalDelta <= 0) return;
     }
 
-    final nextRow =
-        (_selection.dy + verticalDelta / extent * _dragGain)
-            .clamp(0.0, maxRow);
+    final nextRow = (_selection.dy + verticalDelta / extent * _dragGain).clamp(
+      0.0,
+      maxRow,
+    );
     setState(() => _selection = Offset(nextCol, nextRow));
   }
 
@@ -143,7 +152,7 @@ class _PaletteContextMenuState extends State<PaletteContextMenu>
     final action = row < colActions.length ? colActions[row] : null;
 
     _close();
-    action?.onSelected();
+    if (action != null && !action.isDisabled) action.onSelected();
   }
 
   void _close() {
@@ -230,7 +239,14 @@ class _PaletteContextMenuState extends State<PaletteContextMenu>
       target,
       Curves.easeOutCubic.transform(_progress),
     )!;
-    final alpha = 2 * extent / cellSize;
+    final isDisabled = cell.action.isDisabled;
+    final active = isSelected && !isDisabled;
+    final fillColor = isDisabled
+        ? scheme.onSurface.withValues(alpha: 0.12)
+        : (active ? scheme.primary : scheme.surfaceContainerHighest);
+    final iconColor = isDisabled
+        ? scheme.onSurface.withValues(alpha: 0.38)
+        : (active ? scheme.onPrimary : scheme.onSurfaceVariant);
 
     return Transform.translate(
       offset: position,
@@ -239,6 +255,7 @@ class _PaletteContextMenuState extends State<PaletteContextMenu>
         child: Semantics(
           label: cell.action.label,
           button: true,
+          enabled: !isDisabled,
           child: Container(
             width: cellSize,
             height: cellSize,

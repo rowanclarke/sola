@@ -53,7 +53,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
     final translationId = readerVm.currentTranslationId;
     if (translationId == null) return;
 
-    final loadKey = '$translationId/${readerVm.currentBookId}-${config.cacheKey}';
+    final loadKey =
+        '$translationId/${readerVm.currentBookId}-${config.cacheKey}';
     final renderKey = '$translationId/${config.cacheKey}';
     if (_pendingLoadKey == loadKey) return;
     if (readerVm.isLoading) return;
@@ -110,6 +111,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                         PaletteAction(
                           icon: Icons.search,
                           label: 'Search',
+                          disabledWhen: () => !searchVm.isModelReady,
                           onSelected: () =>
                               _topPanelKey.currentState?.openSearch(),
                         ),
@@ -206,7 +208,10 @@ class _ReaderScreenState extends State<ReaderScreen> {
           _lastLayoutMode = layout.mode;
           _pageController.dispose();
           _pageController = PageController(
-            initialPage: _controllerPageFor(layout.mode, readerVm.currentPageIndex),
+            initialPage: _controllerPageFor(
+              layout.mode,
+              readerVm.currentPageIndex,
+            ),
           );
           _pageViewKey = UniqueKey();
         }
@@ -236,7 +241,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
         displaySize: view.display.size,
         contentSize: contentSize,
         safePadding: media.viewPadding,
-        followsOrientation: defaultTargetPlatform == TargetPlatform.android ||
+        followsOrientation:
+            defaultTargetPlatform == TargetPlatform.android ||
             defaultTargetPlatform == TargetPlatform.iOS,
       ),
       currentMode: _lastLayoutMode,
@@ -279,11 +285,7 @@ class ErrorWidget extends StatelessWidget {
   final String text;
   final Widget? action;
 
-  const ErrorWidget({
-    super.key,
-    required this.text,
-    this.action,
-  });
+  const ErrorWidget({super.key, required this.text, this.action});
 
   @override
   Widget build(BuildContext context) {
@@ -298,10 +300,7 @@ class ErrorWidget extends StatelessWidget {
             style: Theme.of(context).textTheme.titleMedium,
             textAlign: TextAlign.center,
           ),
-          if (action != null) ...[
-            const SizedBox(height: 16),
-            action!,
-          ],
+          if (action != null) ...[const SizedBox(height: 16), action!],
         ],
       ),
     );

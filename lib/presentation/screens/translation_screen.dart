@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../app/app_routes.dart';
 import '../../core/models/translation.dart';
 import '../viewmodels/reader_viewmodel.dart';
+import '../viewmodels/search_viewmodel.dart';
 import '../viewmodels/translation_setup_viewmodel.dart';
 import '../viewmodels/translations_viewmodel.dart';
 import '../widgets/selectable_list_row.dart';
@@ -55,39 +56,44 @@ class _TranslationScreenState extends State<TranslationScreen> {
             const Divider(height: 1, color: _line),
             _buildSearch(),
             Expanded(
-              child: Consumer2<TranslationsViewModel, TranslationSetupViewModel>(
-                builder: (context, translations, setup, _) {
-                  final downloaded = _filteredDownloaded(translations, setup);
-                  final downloadedIds = {for (final t in downloaded) t.id};
-                  final available = [
-                    for (final t in setup.filteredTranslations)
-                      if (!downloadedIds.contains(t.id) &&
-                          setup.getDownloadState(t.id) != DownloadState.serializing)
-                        t,
-                  ];
+              child:
+                  Consumer2<TranslationsViewModel, TranslationSetupViewModel>(
+                    builder: (context, translations, setup, _) {
+                      final downloaded = _filteredDownloaded(
+                        translations,
+                        setup,
+                      );
+                      final downloadedIds = {for (final t in downloaded) t.id};
+                      final available = [
+                        for (final t in setup.filteredTranslations)
+                          if (!downloadedIds.contains(t.id) &&
+                              setup.getDownloadState(t.id) !=
+                                  DownloadState.serializing)
+                            t,
+                      ];
 
-                  if (translations.isLoading && downloaded.isEmpty) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
+                      if (translations.isLoading && downloaded.isEmpty) {
+                        return const Center(child: CircularProgressIndicator());
+                      }
 
-                  return ListView(
-                    children: [
-                      _sectionTitle('Downloaded Translations'),
-                      if (downloaded.isEmpty)
-                        _emptyRow('No downloaded translations')
-                      else
-                        for (final translation in downloaded)
-                          _downloadedRow(translations, setup, translation),
-                      _availableHeader(setup),
-                      if (available.isEmpty)
-                        _emptyRow('No available translations')
-                      else
-                        for (final translation in available)
-                          _availableRow(setup, translation),
-                    ],
-                  );
-                },
-              ),
+                      return ListView(
+                        children: [
+                          _sectionTitle('Downloaded Translations'),
+                          if (downloaded.isEmpty)
+                            _emptyRow('No downloaded translations')
+                          else
+                            for (final translation in downloaded)
+                              _downloadedRow(translations, setup, translation),
+                          _availableHeader(setup),
+                          if (available.isEmpty)
+                            _emptyRow('No available translations')
+                          else
+                            for (final translation in available)
+                              _availableRow(setup, translation),
+                        ],
+                      );
+                    },
+                  ),
             ),
           ],
         ),
@@ -114,7 +120,9 @@ class _TranslationScreenState extends State<TranslationScreen> {
                   onPressed: () {
                     _searchController.clear();
                     setState(() => _query = '');
-                    context.read<TranslationSetupViewModel>().searchTranslations('');
+                    context
+                        .read<TranslationSetupViewModel>()
+                        .searchTranslations('');
                   },
                 )
               : null,
@@ -222,10 +230,7 @@ class _TranslationScreenState extends State<TranslationScreen> {
     );
   }
 
-  Widget? _downloadTrailing(
-    TranslationSetupViewModel vm,
-    DownloadState state,
-  ) {
+  Widget? _downloadTrailing(TranslationSetupViewModel vm, DownloadState state) {
     if (state == DownloadState.serializing) {
       return _cancelButton(vm);
     }
@@ -251,7 +256,10 @@ class _TranslationScreenState extends State<TranslationScreen> {
     );
   }
 
-  Widget _downloadButton(TranslationSetupViewModel vm, Translation translation) {
+  Widget _downloadButton(
+    TranslationSetupViewModel vm,
+    Translation translation,
+  ) {
     return IconButton(
       icon: const Icon(Icons.download, size: 18, color: _mid),
       visualDensity: VisualDensity.compact,
@@ -327,7 +335,10 @@ class _TranslationScreenState extends State<TranslationScreen> {
     String translationId,
   ) async {
     if (vm.currentId != translationId) {
-      await context.read<ReaderViewModel>().prepareTranslationSwitch(translationId);
+      context.read<SearchViewModel>().invalidate();
+      await context.read<ReaderViewModel>().prepareTranslationSwitch(
+        translationId,
+      );
       if (mounted) vm.refresh();
     }
     if (mounted) context.goBack();
