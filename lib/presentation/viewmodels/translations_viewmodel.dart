@@ -15,6 +15,7 @@ class TranslationsViewModel extends ChangeNotifier {
   List<Translation> _downloaded = [];
   String _query = '';
   bool _isLoading = false;
+  bool _loaded = false;
 
   TranslationsViewModel({
     required LibraryRepository libraryRepository,
@@ -62,11 +63,13 @@ class TranslationsViewModel extends ChangeNotifier {
     ];
   }
 
-  Future<void> load() async {
+  Future<void> load({bool force = false}) async {
+    if (_loaded && !force) return;
     _isLoading = true;
     notifyListeners();
     try {
       _downloaded = await _libraryRepository.getSerializedTranslations();
+      _loaded = true;
       await _reconcile();
     } catch (e) {
       debugPrint('[TranslationsVM] Failed to load translations: $e');
@@ -79,6 +82,13 @@ class TranslationsViewModel extends ChangeNotifier {
   /// Republishes the session-derived getters after someone else changed the
   /// session — the reader switching translation, for instance.
   void refresh() => notifyListeners();
+
+  void addDownloaded(Translation translation) {
+    if (_downloaded.any((t) => t.id == translation.id)) return;
+    _downloaded.add(translation);
+    _loaded = true;
+    notifyListeners();
+  }
 
   Future<void> addToSwitcher(String translationId) async {
     final ids = _ids();

@@ -127,28 +127,38 @@ class TranslationSetupViewModel extends ChangeNotifier {
   }
 
   Future<void> goToTranslationStep() async {
+    _selectedLanguageCode ??=
+        _sessionRepository.currentSession.currentLanguageCode;
+    _selectedLanguageCode ??= PlatformDispatcher.instance.locale.toLanguageTag();
     if (_selectedLanguageCode == null) return;
 
     _translationQuery = '';
-    _allTranslationsForLanguage = await _languageRepository
-        .findTranslations(LanguageTag.parse(_selectedLanguageCode!));
+    final tag = LanguageTag.parse(_selectedLanguageCode!);
+    final available = await _libraryRepository.getAvailableTranslations();
+    _allTranslationsForLanguage = available
+        .where((t) => tag.matches(t.languageTag))
+        .toList();
+    if (_allTranslationsForLanguage.isEmpty && tag.region != null) {
+      final baseTag = LanguageTag.parse(tag.language);
+      _selectedLanguageCode = tag.language;
+      _allTranslationsForLanguage = available
+          .where((t) => baseTag.matches(t.languageTag))
+          .toList();
+    }
     _filteredTranslations = _allTranslationsForLanguage;
     _selectedTranslation = null;
 
     // Disk is the durable state: complete serialization is ready; anything
     // partial retries from the available list.
-    final downloaded = await _libraryRepository.getDownloadedTranslations();
-    for (final t in downloaded) {
-      _downloadStates[t.id] = await _bibleRepository.hasSerializedTranslation(t.id)
-          ? DownloadState.ready
-          : DownloadState.idle;
-    }
     for (final t in await _libraryRepository.getSerializedTranslations()) {
       _downloadStates[t.id] = DownloadState.ready;
     }
 
     // Persist language selection
-    await _sessionRepository.setCurrentLanguage(_selectedLanguageCode!);
+    if (_sessionRepository.currentSession.currentLanguageCode !=
+        _selectedLanguageCode) {
+      await _sessionRepository.setCurrentLanguage(_selectedLanguageCode!);
+    }
 
     notifyListeners();
   }
@@ -187,10 +197,10 @@ class TranslationSetupViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> downloadTranslation(Translation translation) async {
+  Future<bool> downloadTranslation(Translation translation) async {
     if (_downloadStates[translation.id] == DownloadState.ready) {
       await selectTranslation(translation);
-      return;
+      return true;
     }
 
     _downloadingId = translation.id;
@@ -233,6 +243,8 @@ class TranslationSetupViewModel extends ChangeNotifier {
       _cancelToken = null;
       _cancelSerialization = null;
       debugPrint('[TranslationSetupVM] Downloaded ${translation.id}');
+      notifyListeners();
+      return true;
     } on DioException catch (e) {
       if (e.type == DioExceptionType.cancel) {
         debugPrint('[TranslationSetupVM] Download cancelled: ${translation.id}');
@@ -263,6 +275,7 @@ class TranslationSetupViewModel extends ChangeNotifier {
     }
 
     notifyListeners();
+    return false;
   }
 
   void cancelTranslation() {

@@ -239,14 +239,12 @@ class _PaletteContextMenuState extends State<PaletteContextMenu>
       target,
       Curves.easeOutCubic.transform(_progress),
     )!;
+    final alpha = 2 * extent / cellSize;
     final isDisabled = cell.action.isDisabled;
     final active = isSelected && !isDisabled;
-    final fillColor = isDisabled
-        ? scheme.onSurface.withValues(alpha: 0.12)
-        : (active ? scheme.primary : scheme.surfaceContainerHighest);
     final iconColor = isDisabled
         ? scheme.onSurface.withValues(alpha: 0.38)
-        : (active ? scheme.onPrimary : scheme.onSurfaceVariant);
+        : scheme.onSurfaceVariant;
 
     return Transform.translate(
       offset: position,
@@ -269,12 +267,12 @@ class _PaletteContextMenuState extends State<PaletteContextMenu>
                 colors: [scheme.primaryContainer, scheme.surfaceContainer],
                 stops: const [0.4, 1.0],
               ),
-              borderRadius: BorderRadius.circular(12),
+              shape: BoxShape.circle,
               border: Border.all(
-                color: isSelected ? scheme.primary : Colors.transparent,
+                color: active ? scheme.primary : Colors.transparent,
               ),
             ),
-            child: Icon(cell.action.icon, size: 24),
+            child: Icon(cell.action.icon, size: 24, color: iconColor),
           ),
         ),
       ),

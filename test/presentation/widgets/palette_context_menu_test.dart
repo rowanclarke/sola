@@ -6,10 +6,7 @@ void main() {
   testWidgets('empty actions return child', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
-        home: PaletteContextMenu(
-          actions: [],
-          child: Text('reader'),
-        ),
+        home: PaletteContextMenu(actions: [], child: Text('reader')),
       ),
     );
 
@@ -37,6 +34,32 @@ void main() {
     expect(selected, isTrue);
   });
 
+  testWidgets('disabled action does not select', (tester) async {
+    var selected = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PaletteContextMenu(
+          actions: [
+            [
+              PaletteAction(
+                icon: Icons.search,
+                label: 'Search',
+                disabledWhen: () => true,
+                onSelected: () => selected = true,
+              ),
+            ],
+          ],
+          child: const Text('reader'),
+        ),
+      ),
+    );
+
+    await tester.drag(find.text('reader'), const Offset(0, 220));
+    await tester.pumpAndSettle();
+
+    expect(selected, isFalse);
+  });
+
   testWidgets('release over a gap closes without selecting', (tester) async {
     var selected = false;
     await tester.pumpWidget(
@@ -58,7 +81,7 @@ void main() {
       ),
     );
 
-    await tester.drag(find.text('reader'), const Offset(0, 360));
+    await tester.drag(find.text('reader'), const Offset(140, 360));
     await tester.pumpAndSettle();
 
     expect(selected, isFalse);

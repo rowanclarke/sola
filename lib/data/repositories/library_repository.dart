@@ -98,7 +98,6 @@ class LibraryRepository {
 
   void invalidateCache() {
     debugPrint('[LibraryRepo] Cache invalidated');
-    _availableTranslationsCache = null;
     _downloadedTranslationsCache = null;
   }
 }

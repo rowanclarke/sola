@@ -32,7 +32,6 @@ class _TranslationScreenState extends State<TranslationScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final setup = context.read<TranslationSetupViewModel>();
-      await setup.ensureInitialized();
       await setup.goToTranslationStep();
       if (mounted) context.read<TranslationsViewModel>().load();
     });
@@ -188,7 +187,9 @@ class _TranslationScreenState extends State<TranslationScreen> {
               side: const BorderSide(color: _line),
               visualDensity: VisualDensity.compact,
             ),
-            child: Text(language?.description ?? 'Select language'),
+            child: Text(
+              language?.description ?? setup.selectedLanguageCode ?? 'Select language',
+            ),
           ),
         ],
       ),
@@ -305,7 +306,8 @@ class _TranslationScreenState extends State<TranslationScreen> {
     final ids = {for (final t in downloaded) t.id};
     for (final t in setup.filteredTranslations) {
       final state = setup.getDownloadState(t.id);
-      if (state == DownloadState.serializing && ids.add(t.id)) {
+      if ((state == DownloadState.serializing || state == DownloadState.ready) &&
+          ids.add(t.id)) {
         downloaded.add(t);
       }
     }
@@ -348,10 +350,9 @@ class _TranslationScreenState extends State<TranslationScreen> {
     TranslationSetupViewModel vm,
     Translation translation,
   ) async {
-    await vm.downloadTranslation(translation);
-    if (mounted) {
-      final translations = context.read<TranslationsViewModel>();
-      await translations.load();
+    final downloaded = await vm.downloadTranslation(translation);
+    if (downloaded && mounted) {
+      context.read<TranslationsViewModel>().addDownloaded(translation);
     }
   }
 }
