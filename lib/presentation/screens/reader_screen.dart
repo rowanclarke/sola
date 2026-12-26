@@ -258,7 +258,10 @@ class _ReaderScreenState extends State<ReaderScreen> {
     BookPages book,
     ReaderViewModel readerVm,
   ) {
-    const padding = EdgeInsets.zero;
+    final padding = EdgeInsets.symmetric(
+      horizontal: layout.renderConfig.padding.dx * layout.scale,
+      vertical: layout.renderConfig.padding.dy * layout.scale,
+    );
     if (layout.mode == ReaderLayoutMode.twoPage) {
       return TwoPageReader(
         pageViewKey: _pageViewKey,

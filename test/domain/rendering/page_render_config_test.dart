@@ -14,12 +14,13 @@ void main() {
       pageSize: Size(420, 720),
       columns: 2,
       gutter: 16,
+      padding: Offset(12, 24),
       headerHeight: 144,
       dropCapPadding: 20,
       style: style,
     );
 
-    expect(config.cacheKey, '420-720-c2-g16-h144-d20-style-test');
+    expect(config.cacheKey, '420-720-c2-g16-p12x24-h144-d20-style-test');
   });
 
   test('cacheKey changes when columns change', () {
@@ -39,6 +40,26 @@ void main() {
     );
 
     expect(oneColumn.cacheKey, isNot(twoColumn.cacheKey));
+  });
+
+  test('cacheKey changes when padding changes', () {
+    const unpadded = PageRenderConfig(
+      pageSize: Size(420, 720),
+      columns: 2,
+      gutter: 16,
+      headerHeight: 144,
+      dropCapPadding: 20,
+    );
+    const padded = PageRenderConfig(
+      pageSize: Size(420, 720),
+      columns: 2,
+      gutter: 16,
+      padding: Offset(12, 12),
+      headerHeight: 144,
+      dropCapPadding: 20,
+    );
+
+    expect(unpadded.cacheKey, isNot(padded.cacheKey));
   });
 
   test('cacheKey changes when style changes', () {

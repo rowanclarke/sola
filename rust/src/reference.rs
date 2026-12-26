@@ -132,16 +132,31 @@ pub fn parse_reference(query: &str) -> ParsedRef<'_> {
     let (h1, d1) = split_trailing_digits(s0);
     let h1 = h1.trim_end_matches(is_sep);
     if d1.is_empty() || !has_alpha(h1) {
-        return ParsedRef { book: s0, chapter: None, verse: None, trailing_sep };
+        return ParsedRef {
+            book: s0,
+            chapter: None,
+            verse: None,
+            trailing_sep,
+        };
     }
 
     let (h2, d2) = split_trailing_digits(h1);
     let h2 = h2.trim_end_matches(is_sep);
     if d2.is_empty() || !has_alpha(h2) {
-        return ParsedRef { book: h1, chapter: Some(d1), verse: None, trailing_sep };
+        return ParsedRef {
+            book: h1,
+            chapter: Some(d1),
+            verse: None,
+            trailing_sep,
+        };
     }
 
-    ParsedRef { book: h2, chapter: Some(d2), verse: Some(d1), trailing_sep }
+    ParsedRef {
+        book: h2,
+        chapter: Some(d2),
+        verse: Some(d1),
+        trailing_sep,
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -203,13 +218,19 @@ impl RefIndex {
     fn chapter_slot(&self, book: usize, chapter: u16) -> Option<usize> {
         let lo = self.ch_start[book] as usize;
         let hi = self.ch_start[book + 1] as usize;
-        self.ch_num[lo..hi].binary_search(&chapter).ok().map(|k| lo + k)
+        self.ch_num[lo..hi]
+            .binary_search(&chapter)
+            .ok()
+            .map(|k| lo + k)
     }
 
     fn verse_slot(&self, chapter: usize, verse: u16) -> Option<usize> {
         let lo = self.vs_start[chapter] as usize;
         let hi = self.vs_start[chapter + 1] as usize;
-        self.vs_num[lo..hi].binary_search(&verse).ok().map(|k| lo + k)
+        self.vs_num[lo..hi]
+            .binary_search(&verse)
+            .ok()
+            .map(|k| lo + k)
     }
 
     /// Page for a reference, used to place semantic-search results.
@@ -241,7 +262,13 @@ impl RefIndex {
     }
 
     fn book_hit(&self, b: usize) -> Hit {
-        Hit { book: b, chapter: None, verse: None, page: self.book_page[b], level: LEVEL_BOOK }
+        Hit {
+            book: b,
+            chapter: None,
+            verse: None,
+            page: self.book_page[b],
+            level: LEVEL_BOOK,
+        }
     }
 
     fn chapter_hit(&self, b: usize, c: usize) -> Hit {
@@ -301,10 +328,10 @@ impl RefIndex {
         cands.sort_by_key(|&b| {
             let name = &self.book_folded[b];
             (
-                name != q,                                    // exact name first
-                !name.starts_with(q),                         // then prefixes
-                match_span(q, name).unwrap_or(usize::MAX),     // then tightest match
-                b,                                            // then canonical order
+                name != q,                                 // exact name first
+                !name.starts_with(q),                      // then prefixes
+                match_span(q, name).unwrap_or(usize::MAX), // then tightest match
+                b,                                         // then canonical order
             )
         });
     }
@@ -370,7 +397,10 @@ impl RefIndex {
         let verse_part = parsed.verse.is_some() || parsed.trailing_sep;
         let Some(c) = resolve_number(&chapters, has_exact, verse_part) else {
             chapters.truncate(limit);
-            return chapters.into_iter().map(|k| self.chapter_hit(b, ch_lo + k)).collect();
+            return chapters
+                .into_iter()
+                .map(|k| self.chapter_hit(b, ch_lo + k))
+                .collect();
         };
         let c = ch_lo + c;
 
@@ -392,7 +422,10 @@ impl RefIndex {
             return vec![self.chapter_hit(b, c)];
         }
         verses.truncate(limit);
-        verses.into_iter().map(|k| self.verse_hit(b, c, vs_lo + k)).collect()
+        verses
+            .into_iter()
+            .map(|k| self.verse_hit(b, c, vs_lo + k))
+            .collect()
     }
 }
 
@@ -489,7 +522,11 @@ impl RefIndexBuilder {
                     book.chapters.entry(chapter).or_default().page = Some(page);
                 }
                 (Some(chapter), Some(verse)) => {
-                    book.chapters.entry(chapter).or_default().verses.insert(verse, page);
+                    book.chapters
+                        .entry(chapter)
+                        .or_default()
+                        .verses
+                        .insert(verse, page);
                 }
             }
         }
@@ -527,12 +564,16 @@ impl RefIndexBuilder {
             index.book_code_folded.push(fold(book.code));
             index.book_tokens.push(tokens(&book.name));
             index.book_name.push(book.name);
-            index.book_page.push(book.page.or(first_chapter_page).unwrap_or(0));
+            index
+                .book_page
+                .push(book.page.or(first_chapter_page).unwrap_or(0));
 
             for (number, chapter) in book.chapters {
                 let first_verse_page = chapter.verses.values().next().copied();
                 index.ch_num.push(number);
-                index.ch_page.push(chapter.page.or(first_verse_page).unwrap_or(0));
+                index
+                    .ch_page
+                    .push(chapter.page.or(first_verse_page).unwrap_or(0));
                 for (verse, page) in chapter.verses {
                     index.vs_num.push(verse);
                     index.vs_page.push(page);
@@ -811,7 +852,10 @@ mod tests {
             indices.insert(Index::new(book.clone(), name.to_string(), None, None), page);
             page += 1;
             for c in 1..=chapters {
-                indices.insert(Index::new(book.clone(), name.to_string(), Some(c), None), page);
+                indices.insert(
+                    Index::new(book.clone(), name.to_string(), Some(c), None),
+                    page,
+                );
                 page += 1;
                 for v in 1..=verses {
                     indices.insert(
@@ -864,7 +908,15 @@ mod tests {
     #[test]
     fn parses_book_chapter_verse() {
         let p = parse_reference("1 John 3:16");
-        assert_eq!(p, ParsedRef { book: "1 John", chapter: Some("3"), verse: Some("16"), trailing_sep: false });
+        assert_eq!(
+            p,
+            ParsedRef {
+                book: "1 John",
+                chapter: Some("3"),
+                verse: Some("16"),
+                trailing_sep: false
+            }
+        );
     }
 
     #[test]
@@ -957,7 +1009,9 @@ mod tests {
             assert_eq!(index.book_name[hits[0].book], expected, "{query}");
             // Resolved, so the rest of the list is that book's chapters.
             assert!(
-                hits[1..].iter().all(|h| h.level == LEVEL_CHAPTER && h.book == hits[0].book),
+                hits[1..]
+                    .iter()
+                    .all(|h| h.level == LEVEL_CHAPTER && h.book == hits[0].book),
                 "{query} did not resolve to a single book",
             );
         }
@@ -978,7 +1032,10 @@ mod tests {
         ] {
             let hits = index.lookup(query, 8);
             assert!(hits.iter().all(|h| h.level == LEVEL_BOOK), "{query}");
-            let names: Vec<_> = hits.iter().map(|h| index.book_name[h.book].as_str()).collect();
+            let names: Vec<_> = hits
+                .iter()
+                .map(|h| index.book_name[h.book].as_str())
+                .collect();
             assert_eq!(names, expected, "{query}");
         }
     }
@@ -989,7 +1046,10 @@ mod tests {
         // "john" is a subsequence of 1/2/3 John too, but only John matches exactly.
         assert_eq!(refs(&index, "john", 1), vec!["John"]);
         // Whereas a shared prefix with no exact match stays ambiguous.
-        assert_eq!(refs(&index, "jo", 4), vec!["Joshua", "Job", "Joel", "Jonah"]);
+        assert_eq!(
+            refs(&index, "jo", 4),
+            vec!["Joshua", "Job", "Joel", "Jonah"]
+        );
     }
 
     #[test]
@@ -1006,7 +1066,12 @@ mod tests {
         let mut builder = RefIndexBuilder::default();
         let mut indices = Indices::new();
         indices.insert(
-            Index::new(BookIdentifier::Ephesians, "Éphésiens".to_string(), None, None),
+            Index::new(
+                BookIdentifier::Ephesians,
+                "Éphésiens".to_string(),
+                None,
+                None,
+            ),
             7,
         );
         builder.add(indices);
@@ -1022,10 +1087,19 @@ mod tests {
         let index = index_with(50, 31);
         assert_eq!(
             refs(&index, "gen", 5),
-            vec!["Genesis", "Genesis 1", "Genesis 2", "Genesis 3", "Genesis 4"],
+            vec![
+                "Genesis",
+                "Genesis 1",
+                "Genesis 2",
+                "Genesis 3",
+                "Genesis 4"
+            ],
         );
         // A trailing separator means the same thing: start browsing chapters.
-        assert_eq!(refs(&index, "gen ", 3), vec!["Genesis", "Genesis 1", "Genesis 2"]);
+        assert_eq!(
+            refs(&index, "gen ", 3),
+            vec!["Genesis", "Genesis 1", "Genesis 2"]
+        );
     }
 
     #[test]
@@ -1033,7 +1107,13 @@ mod tests {
         let index = index_with(50, 31);
         assert_eq!(
             refs(&index, "gen 1", 5),
-            vec!["Genesis 1", "Genesis 10", "Genesis 11", "Genesis 12", "Genesis 13"],
+            vec![
+                "Genesis 1",
+                "Genesis 10",
+                "Genesis 11",
+                "Genesis 12",
+                "Genesis 13"
+            ],
         );
         // Two digits narrow it to a single chapter, which then resolves.
         assert_eq!(refs(&index, "gen 12", 1), vec!["Genesis 12"]);
@@ -1044,7 +1124,13 @@ mod tests {
         let index = index_with(50, 31);
         assert_eq!(
             refs(&index, "gen 1:1", 5),
-            vec!["Genesis 1:1", "Genesis 1:10", "Genesis 1:11", "Genesis 1:12", "Genesis 1:13"],
+            vec![
+                "Genesis 1:1",
+                "Genesis 1:10",
+                "Genesis 1:11",
+                "Genesis 1:12",
+                "Genesis 1:13"
+            ],
         );
         // The colon alone is enough to commit to chapter 1 and start browsing.
         assert_eq!(
@@ -1058,7 +1144,13 @@ mod tests {
         let index = index_with(150, 176);
         assert_eq!(
             refs(&index, "ps 11", 5),
-            vec!["Psalms 11", "Psalms 110", "Psalms 111", "Psalms 112", "Psalms 113"],
+            vec![
+                "Psalms 11",
+                "Psalms 110",
+                "Psalms 111",
+                "Psalms 112",
+                "Psalms 113"
+            ],
         );
         // 119 prefixes nothing longer, so it resolves and offers its verses.
         assert_eq!(
@@ -1101,7 +1193,10 @@ mod tests {
         let index = index_with(50, 31);
         for query in ["gen", "gen ", "gen 1", "gen 1:", "gen 1:1", "jo"] {
             for limit in 1..=5 {
-                assert!(index.lookup(query, limit).len() <= limit, "{query} @ {limit}");
+                assert!(
+                    index.lookup(query, limit).len() <= limit,
+                    "{query} @ {limit}"
+                );
             }
             assert!(index.lookup(query, 0).is_empty(), "{query} @ 0");
         }
@@ -1170,14 +1265,12 @@ mod tests {
         use skia_safe::FontMgr;
         use std::ffi::c_char;
 
-        use crate::painter::{Dimensions, Paint, Painter, Renderer, Style, TextStyle};
+        use crate::painter::{Dimensions, Paint, Painter, Renderer, Style, TextStyle, Vec2};
 
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
         let usfm = std::fs::read_to_string(root.join("test.usfm")).unwrap();
-        let font = std::fs::read(
-            root.join("../assets/fonts/AveriaSerifLibre-Regular.ttf"),
-        )
-        .unwrap();
+        let font =
+            std::fs::read(root.join("../assets/fonts/AveriaSerifLibre-Regular.ttf")).unwrap();
 
         let book = usfm::parse(&usfm);
         let bytes = rkyv::to_bytes::<RkyvError>(&book).unwrap();
@@ -1215,7 +1308,15 @@ mod tests {
 
         let mut painter = Painter::new(
             &renderer,
-            Dimensions { width: 344.0, height: 702.0, header_height: 702.0 / 5.0, drop_cap_padding: 20.0, columns: 2, gutter: 16.0 },
+            Dimensions {
+                width: 344.0,
+                height: 702.0,
+                padding: Vec2 { x: 0.0, y: 0.0 },
+                header_height: 702.0 / 5.0,
+                drop_cap_padding: 20.0,
+                columns: 2,
+                gutter: 16.0,
+            },
         );
         archived.paint(&mut painter);
         let (pages, indices) = painter.layout();
@@ -1233,11 +1334,18 @@ mod tests {
         // Every rendered reference is reachable, on the page it was laid out on.
         for (reference, &page) in &indices {
             assert_eq!(
-                index.page_of(reference.book.to_identifier(), reference.chapter, reference.verse),
+                index.page_of(
+                    reference.book.to_identifier(),
+                    reference.chapter,
+                    reference.verse
+                ),
                 Some(page as u32),
                 "{reference:?}",
             );
-            assert!(page < pages.len(), "{reference:?} points past the last page");
+            assert!(
+                page < pages.len(),
+                "{reference:?} points past the last page"
+            );
         }
 
         // And the query path reaches them by name.
@@ -1246,7 +1354,12 @@ mod tests {
         assert_eq!((verse.chapter, verse.verse), (Some(1), Some(3)));
         assert_eq!(
             verse.page as usize,
-            indices[&Index::new(usfm::BookIdentifier::John, "Test Book".into(), Some(1), Some(3))],
+            indices[&Index::new(
+                usfm::BookIdentifier::John,
+                "Test Book".into(),
+                Some(1),
+                Some(3)
+            )],
         );
     }
 
@@ -1257,7 +1370,10 @@ mod tests {
     #[test]
     fn ffi_round_trip() {
         let mut books = Vec::new();
-        for (name, book) in [("Genesis", BookIdentifier::Genesis), ("John", BookIdentifier::John)] {
+        for (name, book) in [
+            ("Genesis", BookIdentifier::Genesis),
+            ("John", BookIdentifier::John),
+        ] {
             let mut indices = Indices::new();
             indices.insert(Index::new(book.clone(), name.to_string(), None, None), 0);
             indices.insert(Index::new(book.clone(), name.to_string(), Some(3), None), 1);
@@ -1270,7 +1386,13 @@ mod tests {
 
         let builder = ref_index_builder_new();
         for bytes in &books {
-            ref_index_builder_add(builder, bytes.as_ptr(), bytes.len(), &mut error, &mut error_len);
+            ref_index_builder_add(
+                builder,
+                bytes.as_ptr(),
+                bytes.len(),
+                &mut error,
+                &mut error_len,
+            );
             assert_eq!(error_len, 0);
         }
         let index = ref_index_builder_finish(builder, &mut error, &mut error_len);
@@ -1335,10 +1457,18 @@ mod tests {
     fn ffi_reads_the_book_title_out_of_raw_indices() {
         let mut indices = Indices::new();
         indices.insert(
-            Index::new(BookIdentifier::Genesis, "Genesis".to_string(), Some(1), Some(1)),
+            Index::new(
+                BookIdentifier::Genesis,
+                "Genesis".to_string(),
+                Some(1),
+                Some(1),
+            ),
             1,
         );
-        indices.insert(Index::new(BookIdentifier::Genesis, "Genesis".to_string(), None, None), 0);
+        indices.insert(
+            Index::new(BookIdentifier::Genesis, "Genesis".to_string(), None, None),
+            0,
+        );
         let bytes = rkyv::to_bytes::<RkyvError>(&indices).unwrap();
 
         let mut error: *mut c_char = std::ptr::null_mut();
@@ -1362,7 +1492,8 @@ mod tests {
     fn chapters_and_verses_are_stored_ascending() {
         let index = index_with(12, 12);
         for b in 0..index.book_count() {
-            let chapters = &index.ch_num[index.ch_start[b] as usize..index.ch_start[b + 1] as usize];
+            let chapters =
+                &index.ch_num[index.ch_start[b] as usize..index.ch_start[b + 1] as usize];
             assert!(chapters.windows(2).all(|w| w[0] < w[1]));
         }
         for c in 0..index.chapter_count() {

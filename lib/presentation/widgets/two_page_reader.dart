@@ -30,17 +30,17 @@ class TwoPageReader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return PageView.builder(
-      key: pageViewKey,
-      controller: controller,
-      itemCount: spreadCountForPages(book.pageCount),
-      onPageChanged: (spreadIndex) => onPageChanged(spreadIndex * 2),
-      itemBuilder: (_, spreadIndex) {
-        final left = spreadIndex * 2;
-        final right = left + 1;
-        return Padding(
-          padding: pagePadding,
-          child: Center(
+    return Padding(
+      padding: pagePadding,
+      child: PageView.builder(
+        key: pageViewKey,
+        controller: controller,
+        itemCount: spreadCountForPages(book.pageCount),
+        onPageChanged: (spreadIndex) => onPageChanged(spreadIndex * 2),
+        itemBuilder: (_, spreadIndex) {
+          final left = spreadIndex * 2;
+          final right = left + 1;
+          return Center(
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -66,9 +66,9 @@ class TwoPageReader extends StatelessWidget {
                   ),
               ],
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }

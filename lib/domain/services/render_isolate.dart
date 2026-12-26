@@ -3,7 +3,8 @@ import 'dart:typed_data';
 
 import 'package:rust/rust.dart' as rust;
 import 'package:sola/domain/rendering/page_render_config.dart';
-import 'package:sola/domain/services/renderer_service.dart' show registerDefaultStyles;
+import 'package:sola/domain/services/renderer_service.dart'
+    show registerDefaultStyles;
 
 class RenderInput {
   final Uint8List bookBytes;
@@ -39,7 +40,8 @@ RenderOutput renderInBackground(RenderInput input) {
   print(
     '[Isolate] Rendering ${input.config.pageSize.width.toInt()}x'
     '${input.config.pageSize.height.toInt()} '
-    'in ${input.config.columns} column(s)',
+    'with padding ${input.config.padding.dx.toInt()}x'
+    '${input.config.padding.dy.toInt()} in ${input.config.columns} column(s)',
   );
   final renderer = rust.getRenderer();
   rust.registerFontFamily(
@@ -52,11 +54,13 @@ RenderOutput renderInBackground(RenderInput input) {
   final book = rust.getArchivedBook(input.bookBytes);
   print('[Isolate] Layout starting...');
   final painter = rust.layout(
-      renderer,
-      book,
-      rust.Dimensions(
+    renderer,
+    book,
+    rust.Dimensions(
       input.config.pageSize.width,
       input.config.pageSize.height,
+      paddingX: input.config.padding.dx,
+      paddingY: input.config.padding.dy,
       headerHeight: input.config.headerHeight,
       dropCapPadding: input.config.dropCapPadding,
       columns: input.config.columns,

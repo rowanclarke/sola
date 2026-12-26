@@ -6,9 +6,7 @@ mod search;
 
 use error::SolaError;
 use ffi::{read_bytes, read_ref, read_str, run_ffi, write_bytes_out};
-use painter::{
-    Dimensions, Index, Indices, Paint, Painter, Renderer, Style, Text, TextStyle,
-};
+use painter::{Dimensions, Index, Indices, Paint, Painter, Renderer, Style, Text, TextStyle};
 use rkyv::rancor::Error as RkyvError;
 use skia_safe::FontMgr;
 use std::ffi::{c_char, c_void};
@@ -245,6 +243,15 @@ pub extern "C" fn layout(
             let renderer = unsafe { read_ref::<Renderer>(renderer) };
             let book = unsafe { read_ref::<ArchivedBook>(book) };
             let dim = unsafe { Box::from_raw(dim) };
+            log!(
+                "[FFI] layout dimensions v2: {}x{}, padding {}x{}, columns {}, gutter {}",
+                dim.width,
+                dim.height,
+                dim.padding.x,
+                dim.padding.y,
+                dim.columns,
+                dim.gutter
+            );
 
             let mut painter = Painter::new(renderer, *dim.clone());
             book.paint(&mut painter);
@@ -492,9 +499,10 @@ mod tests {
     fn render() -> (*mut c_void, Vec<u8>, Vec<u8>) {
         let manifest = env!("CARGO_MANIFEST_DIR");
         let usfm = std::fs::read_to_string(format!("{manifest}/test.usfm")).unwrap();
-        let font =
-            std::fs::read(format!("{manifest}/../assets/fonts/AveriaSerifLibre-Regular.ttf"))
-                .unwrap();
+        let font = std::fs::read(format!(
+            "{manifest}/../assets/fonts/AveriaSerifLibre-Regular.ttf"
+        ))
+        .unwrap();
 
         let mut out = Out::new();
         let renderer = renderer();
@@ -542,6 +550,7 @@ mod tests {
         let dim = Box::into_raw(Box::new(Dimensions {
             width: 344.0,
             height: 702.0,
+            padding: painter::Vec2 { x: 0.0, y: 0.0 },
             header_height: 702.0 / 5.0,
             drop_cap_padding: 20.0,
             columns: 2,
@@ -588,7 +597,10 @@ mod tests {
         assert_eq!(read_u32(&offsets, 4), PAGE_INDEX_VERSION);
 
         let count = read_u32(&offsets, 8) as usize;
-        assert!(count > 1, "test book should span several pages, got {count}");
+        assert!(
+            count > 1,
+            "test book should span several pages, got {count}"
+        );
         assert_eq!(offsets.len(), 12 + 4 * (count + 1));
 
         assert_eq!(read_u32(&offsets, 12), 0, "first page starts at 0");

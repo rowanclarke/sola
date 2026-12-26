@@ -31,6 +31,11 @@ typedef struct {
 } Rectangle;
 
 typedef struct {
+  float x;
+  float y;
+} Vec2;
+
+typedef struct {
   const char* text;
   size_t len;
   Rectangle rect;
@@ -40,6 +45,7 @@ typedef struct {
 typedef struct {
   float width;
   float height;
+  Vec2 padding;
   float header_height;
   float drop_cap_padding;
   uint32_t columns;

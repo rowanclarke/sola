@@ -22,6 +22,7 @@ class PageRenderConfig {
   final Size pageSize;
   final int columns;
   final double gutter;
+  final Offset padding;
   final double headerHeight;
   final double dropCapPadding;
   final ReaderRenderStyle style;
@@ -30,6 +31,7 @@ class PageRenderConfig {
     required this.pageSize,
     required this.columns,
     required this.gutter,
+    this.padding = Offset.zero,
     required this.headerHeight,
     required this.dropCapPadding,
     this.style = ReaderRenderStyle.defaultStyle,
@@ -40,6 +42,7 @@ class PageRenderConfig {
       pageSize: Size(width, height),
       columns: 2,
       gutter: 16,
+      padding: Offset.zero,
       headerHeight: height / 5,
       dropCapPadding: 20,
     );
@@ -50,6 +53,7 @@ class PageRenderConfig {
     pageSize.height.toInt(),
     'c$columns',
     'g${gutter.toInt()}',
+    'p${padding.dx.toInt()}x${padding.dy.toInt()}',
     'h${headerHeight.toInt()}',
     'd${dropCapPadding.toInt()}',
     style.cacheKey,

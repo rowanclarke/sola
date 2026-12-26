@@ -41,6 +41,13 @@ void main() {
     expect(layout.renderConfig.gutter, 0);
   });
 
+  test('render config includes reader padding', () {
+    final layout = engine.choose(viewport: viewport(const Size(1000, 500)));
+
+    expect(layout.renderConfig.padding.dx, 20);
+    expect(layout.renderConfig.padding.dy, 20);
+  });
+
   test('two-page mode requests the same page render as one-page mode', () {
     const displaySize = Size(1400, 1000);
     final onePage = engine.choose(

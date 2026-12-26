@@ -53,11 +53,19 @@ pub struct Rectangle {
     pub height: f32,
 }
 
+#[derive(Debug, Clone, Copy)]
+#[repr(C)]
+pub struct Vec2 {
+    pub x: f32,
+    pub y: f32,
+}
+
 #[derive(Debug, Clone)]
 #[repr(C)]
 pub struct Dimensions {
     pub width: f32,
     pub height: f32,
+    pub padding: Vec2,
     pub header_height: f32,
     pub drop_cap_padding: f32,
     /// Number of equal-width body columns per page. `1` is the single-column
@@ -125,8 +133,8 @@ pub struct Painter {
 impl Painter {
     pub fn new(renderer: &Renderer, dim: Dimensions) -> Self {
         let scaffold = Scaffold::new(
-            dim.width,
-            dim.height,
+            dim.content_width(),
+            dim.content_height(),
             dim.columns.max(1) as usize,
             dim.gutter,
         );
@@ -154,16 +162,23 @@ impl Painter {
     /// lets a shaped, line-broken template sit in any of them unchanged.
     fn column_width(&self) -> f32 {
         let columns = self.dim.columns.max(1) as f32;
-        (self.dim.width - (columns - 1.0) * self.dim.gutter) / columns
+        (self.dim.content_width() - (columns - 1.0) * self.dim.gutter) / columns
     }
 
     fn new_scaffold(&self) -> Scaffold {
         Scaffold::new(
-            self.dim.width,
-            self.dim.height,
+            self.dim.content_width(),
+            self.dim.content_height(),
             self.dim.columns.max(1) as usize,
             self.dim.gutter,
         )
+    }
+
+    fn pad_page(&self, page: &mut Page) {
+        for fragment in page {
+            fragment.rect.left += self.dim.padding.x;
+            fragment.rect.top += self.dim.padding.y;
+        }
     }
 
     /// Close the page under construction and start a fresh one.
@@ -171,6 +186,8 @@ impl Painter {
         let page =
             self.scaffold
                 .finalize(&self.index_registry, self.pages.len(), &mut self.indices);
+        let mut page = page;
+        self.pad_page(&mut page);
         self.pages.push(page);
         self.scaffold = self.new_scaffold();
         self.state.reset();
@@ -369,7 +386,7 @@ impl Painter {
         // it. Columns only ever divide the running text.
         let padding = self.dim.header_height / 2.0;
         let mut centered = self.raw(text.as_ref(), Style::Header);
-        centered.rect.left = ((self.dim.width - centered.rect.width) / 2.0).max(0.0);
+        centered.rect.left = ((self.dim.content_width() - centered.rect.width) / 2.0).max(0.0);
         centered.rect.top = padding;
         let span_height = centered.rect.height + self.dim.header_height;
 
@@ -787,6 +804,8 @@ impl Painter {
             let page =
                 self.scaffold
                     .finalize(&self.index_registry, self.pages.len(), &mut self.indices);
+            let mut page = page;
+            self.pad_page(&mut page);
             self.pages.push(page);
         }
 
@@ -794,22 +813,38 @@ impl Painter {
     }
 }
 
+impl Dimensions {
+    fn content_width(&self) -> f32 {
+        (self.width - 2.0 * self.padding.x).max(1.0)
+    }
+
+    fn content_height(&self) -> f32 {
+        (self.height - 2.0 * self.padding.y).max(1.0)
+    }
+}
+
 #[cfg(test)]
 mod abi {
-    use super::Dimensions;
+    use super::{Dimensions, Vec2};
     use std::mem::{align_of, offset_of, size_of};
 
     /// `Dimensions` crosses the FFI boundary by value, so its layout must match
     /// the `Dimensions` struct in `src/rust.h` that ffigen reads.
     #[test]
     fn dimensions_matches_c_header() {
-        assert_eq!(size_of::<Dimensions>(), 24);
+        assert_eq!(size_of::<Vec2>(), 8);
+        assert_eq!(align_of::<Vec2>(), 4);
+        assert_eq!(offset_of!(Vec2, x), 0);
+        assert_eq!(offset_of!(Vec2, y), 4);
+
+        assert_eq!(size_of::<Dimensions>(), 32);
         assert_eq!(align_of::<Dimensions>(), 4);
         assert_eq!(offset_of!(Dimensions, width), 0);
         assert_eq!(offset_of!(Dimensions, height), 4);
-        assert_eq!(offset_of!(Dimensions, header_height), 8);
-        assert_eq!(offset_of!(Dimensions, drop_cap_padding), 12);
-        assert_eq!(offset_of!(Dimensions, columns), 16);
-        assert_eq!(offset_of!(Dimensions, gutter), 20);
+        assert_eq!(offset_of!(Dimensions, padding), 8);
+        assert_eq!(offset_of!(Dimensions, header_height), 16);
+        assert_eq!(offset_of!(Dimensions, drop_cap_padding), 20);
+        assert_eq!(offset_of!(Dimensions, columns), 24);
+        assert_eq!(offset_of!(Dimensions, gutter), 28);
     }
 }
