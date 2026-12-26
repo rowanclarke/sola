@@ -15,6 +15,7 @@ class RenderedPageSlot extends StatefulWidget {
   final int index;
   final double width;
   final double height;
+  final double scale;
 
   const RenderedPageSlot({
     super.key,
@@ -22,6 +23,7 @@ class RenderedPageSlot extends StatefulWidget {
     required this.index,
     required this.width,
     required this.height,
+    required this.scale,
   });
 
   @override
@@ -66,6 +68,7 @@ class _RenderedPageSlotState extends State<RenderedPageSlot> {
       page: _page,
       width: widget.width,
       height: widget.height,
+      scale: widget.scale,
     );
   }
 }

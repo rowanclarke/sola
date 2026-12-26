@@ -41,13 +41,76 @@ void main() {
     expect(layout.renderConfig.gutter, 0);
   });
 
-  test('two-page mode renders the same two-column pages as one-page mode', () {
-    final onePage = engine.choose(viewport: viewport(const Size(700, 1000)));
-    final twoPage = engine.choose(viewport: viewport(const Size(1400, 1000)));
+  test('two-page mode requests the same page render as one-page mode', () {
+    const displaySize = Size(1400, 1000);
+    final onePage = engine.choose(
+      viewport: const ReaderViewport(
+        displaySize: displaySize,
+        contentSize: Size(700, 1000),
+        safePadding: EdgeInsets.zero,
+      ),
+    );
+    final twoPage = engine.choose(
+      viewport: const ReaderViewport(
+        displaySize: displaySize,
+        contentSize: displaySize,
+        safePadding: EdgeInsets.zero,
+      ),
+    );
 
+    expect(onePage.mode, ReaderLayoutMode.onePage);
+    expect(twoPage.mode, ReaderLayoutMode.twoPage);
     expect(onePage.renderConfig.columns, 2);
     expect(twoPage.renderConfig.columns, 2);
+    expect(twoPage.renderConfig.cacheKey, onePage.renderConfig.cacheKey);
+    expect(twoPage.pageSize, onePage.pageSize);
     expect(twoPage.visiblePageCount, 2);
+    expect(twoPage.displaySize.width, twoPage.pageSize.width * 2);
+    expect(twoPage.displaySize.height, twoPage.pageSize.height);
+  });
+
+  test('half-page mode requests a half-page render', () {
+    final halfPage = engine.choose(viewport: viewport(const Size(420, 1100)));
+    final onePage = engine.choose(
+      viewport: const ReaderViewport(
+        displaySize: Size(420, 1100),
+        contentSize: Size(840, 1100),
+        safePadding: EdgeInsets.zero,
+      ),
+    );
+
+    expect(halfPage.mode, ReaderLayoutMode.halfPage);
+    expect(onePage.mode, ReaderLayoutMode.onePage);
+    expect(halfPage.renderConfig.columns, 1);
+    expect(
+      halfPage.renderConfig.cacheKey,
+      isNot(onePage.renderConfig.cacheKey),
+    );
+  });
+
+  test('resize keeps render dimensions and changes only visual scale', () {
+    final full = engine.choose(viewport: viewport(const Size(1200, 700)));
+    final resized = engine.choose(
+      viewport: const ReaderViewport(
+        displaySize: Size(1200, 700),
+        contentSize: Size(1080, 630),
+        safePadding: EdgeInsets.zero,
+      ),
+      currentMode: full.mode,
+    );
+
+    expect(resized.mode, full.mode);
+    expect(resized.pageSize, full.pageSize);
+    expect(resized.renderConfig.cacheKey, full.renderConfig.cacheKey);
+    expect(resized.scale, closeTo(0.9, 0.0001));
+    expect(
+      resized.displaySize.width,
+      closeTo(full.displaySize.width * 0.9, 0.1),
+    );
+    expect(
+      resized.displaySize.height,
+      closeTo(full.displaySize.height * 0.9, 0.1),
+    );
   });
 
   test('hysteresis keeps current mode near a boundary', () {

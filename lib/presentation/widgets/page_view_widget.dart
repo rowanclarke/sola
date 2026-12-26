@@ -7,21 +7,38 @@ class PageViewWidget extends StatelessWidget {
   final PageModel page;
   final double width;
   final double height;
+  final double scale;
 
   const PageViewWidget({
     super.key,
     required this.page,
     required this.width,
     required this.height,
+    required this.scale,
   });
 
   @override
   Widget build(BuildContext context) {
     final color = DefaultTextStyle.of(context).style.color ?? Colors.black;
-    return RepaintBoundary(
-      child: CustomPaint(
-        size: Size(width, height),
-        painter: _PagePainter(page.page, color),
+    return SizedBox(
+      width: width * scale,
+      height: height * scale,
+      child: OverflowBox(
+        alignment: Alignment.topLeft,
+        minWidth: width,
+        maxWidth: width,
+        minHeight: height,
+        maxHeight: height,
+        child: Transform.scale(
+          scale: scale,
+          alignment: Alignment.topLeft,
+          child: RepaintBoundary(
+            child: CustomPaint(
+              size: Size(width, height),
+              painter: _PagePainter(page.page, color),
+            ),
+          ),
+        ),
       ),
     );
   }

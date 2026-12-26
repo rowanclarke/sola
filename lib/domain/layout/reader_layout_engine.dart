@@ -9,7 +9,6 @@ class ReaderLayoutEngine {
   static const double padFraction = 0.04;
   static const double minScale = 0.9;
   static const double hysteresis = 0.02;
-  static const double pageGap = 16;
   static const double columnGutter = 16;
   static const double _epsilon = 1e-6;
 
@@ -29,15 +28,17 @@ class ReaderLayoutEngine {
     final reference = _referenceDimensions(viewport);
     final available = _availableContent(viewport.contentSize);
     final fit = _chooseFit(reference, available, currentMode);
-    final displaySize = fit.scale > 1 ? reference.full(fit.mode) : fit.size;
+    final scale = math.min(1.0, fit.scale);
+    final renderPageMode = fit.mode == ReaderLayoutMode.halfPage
+        ? ReaderLayoutMode.halfPage
+        : ReaderLayoutMode.onePage;
     final visiblePageCount = fit.mode == ReaderLayoutMode.twoPage ? 2 : 1;
-    final pageSize = fit.mode == ReaderLayoutMode.twoPage
-        ? Size(
-            math.max(1, (displaySize.width - pageGap) / 2),
-            displaySize.height,
-          )
-        : displaySize;
-    final columns = fit.mode == ReaderLayoutMode.halfPage ? 1 : 2;
+    final pageSize = reference.full(renderPageMode);
+    final displaySize = Size(
+      pageSize.width * visiblePageCount * scale,
+      pageSize.height * scale,
+    );
+    final columns = renderPageMode == ReaderLayoutMode.halfPage ? 1 : 2;
     final gutter = columns == 1 ? 0.0 : columnGutter;
 
     return ReaderLayout(
@@ -53,7 +54,7 @@ class ReaderLayoutEngine {
         dropCapPadding: 20,
         style: style,
       ),
-      scale: fit.scale,
+      scale: scale,
     );
   }
 
@@ -83,10 +84,8 @@ class ReaderLayoutEngine {
     Size available,
     ReaderLayoutMode? currentMode,
   ) {
-    final fits = [
-      for (final mode in _modes) _fit(mode, reference, available),
-    ];
-    final ok = fits.where((fit) => fit.scale > minScale).toList();
+    final fits = [for (final mode in _modes) _fit(mode, reference, available)];
+    final ok = fits.where((fit) => fit.scale >= minScale - _epsilon).toList();
     final best = ok.isNotEmpty
         ? ok.reduce((a, b) => b.scale < a.scale - _epsilon ? b : a)
         : fits.reduce((a, b) => b.scale > a.scale + _epsilon ? b : a);
@@ -105,33 +104,25 @@ class ReaderLayoutEngine {
     _ReferenceDimensions reference,
     Size available,
   ) {
-    final heightIfWidthFilled =
-        available.width / mode.pagesAcross * reference.pageRatio;
-    final widthIfHeightFilled =
-        available.height / reference.pageRatio * mode.pagesAcross;
-    final size = heightIfWidthFilled <= available.height
-        ? Size(available.width, heightIfWidthFilled)
-        : Size(widthIfHeightFilled, available.height);
-    return _LayoutFit(
-      mode: mode,
-      size: size,
-      scale: size.width / reference.full(mode).width,
+    final full = reference.full(mode);
+    final scale = math.min(
+      available.width / full.width,
+      available.height / full.height,
     );
+    return _LayoutFit(mode: mode, scale: scale);
   }
 }
 
 class _ReferenceDimensions {
   final Size size;
   late final double basePagesAcross;
-  late final double pageRatio;
+  late final double pageWidth;
 
   _ReferenceDimensions(this.size) {
     final aspect = size.height / size.width;
     basePagesAcross = aspect < 1 ? 2 : (aspect < 2 ? 1 : 0.5);
-    pageRatio = aspect * basePagesAcross;
+    pageWidth = math.max(1, size.width / basePagesAcross);
   }
-
-  double get pageWidth => size.width / basePagesAcross;
 
   Size full(ReaderLayoutMode mode) =>
       Size(mode.pagesAcross * pageWidth, size.height);
@@ -139,12 +130,7 @@ class _ReferenceDimensions {
 
 class _LayoutFit {
   final ReaderLayoutMode mode;
-  final Size size;
   final double scale;
 
-  const _LayoutFit({
-    required this.mode,
-    required this.size,
-    required this.scale,
-  });
+  const _LayoutFit({required this.mode, required this.scale});
 }

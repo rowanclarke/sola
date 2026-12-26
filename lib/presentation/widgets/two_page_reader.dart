@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import '../../domain/services/book_pages.dart';
 import 'rendered_page_slot.dart';
 
-int spreadStartForPage(int pageIndex) => pageIndex.isEven ? pageIndex : pageIndex - 1;
+int spreadStartForPage(int pageIndex) =>
+    pageIndex.isEven ? pageIndex : pageIndex - 1;
 
 int spreadCountForPages(int pageCount) => (pageCount / 2).ceil();
 
@@ -12,7 +13,7 @@ class TwoPageReader extends StatelessWidget {
   final PageController controller;
   final Key pageViewKey;
   final Size pageSize;
-  final double pageGap;
+  final double pageScale;
   final EdgeInsets pagePadding;
   final ValueChanged<int> onPageChanged;
 
@@ -22,7 +23,7 @@ class TwoPageReader extends StatelessWidget {
     required this.controller,
     required this.pageViewKey,
     required this.pageSize,
-    required this.pageGap,
+    required this.pageScale,
     required this.pagePadding,
     required this.onPageChanged,
   });
@@ -48,17 +49,21 @@ class TwoPageReader extends StatelessWidget {
                   index: left,
                   width: pageSize.width,
                   height: pageSize.height,
+                  scale: pageScale,
                 ),
-                SizedBox(width: pageGap),
                 if (right < book.pageCount)
                   RenderedPageSlot(
                     book: book,
                     index: right,
                     width: pageSize.width,
                     height: pageSize.height,
+                    scale: pageScale,
                   )
                 else
-                  SizedBox(width: pageSize.width, height: pageSize.height),
+                  SizedBox(
+                    width: pageSize.width * pageScale,
+                    height: pageSize.height * pageScale,
+                  ),
               ],
             ),
           ),

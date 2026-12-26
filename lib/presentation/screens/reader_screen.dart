@@ -265,7 +265,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
         controller: _pageController,
         book: book,
         pageSize: layout.pageSize,
-        pageGap: ReaderLayoutEngine.pageGap,
+        pageScale: layout.scale,
         pagePadding: padding,
         onPageChanged: readerVm.setPage,
       );
@@ -275,6 +275,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
       controller: _pageController,
       book: book,
       pageSize: layout.pageSize,
+      pageScale: layout.scale,
       pagePadding: padding,
       onPageChanged: readerVm.setPage,
     );
