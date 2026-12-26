@@ -18,6 +18,8 @@ import 'package:sola/domain/services/search_isolate.dart';
 /// it can run on every keystroke. [search] is the semantic fallback, which
 /// loads an embedding model and runs off-isolate.
 class SearchRepository {
+  static const bool enableSemanticSearch = false;
+
   final FileService _fileService;
   final ModelService _modelService;
 
@@ -48,6 +50,13 @@ class SearchRepository {
     _references?.dispose();
     _references = rust.ReferenceIndex.build(indicesBytesList);
     debugPrint('[SearchRepo] Reference index ready (${indicesBytesList.length} books)');
+
+    if (!enableSemanticSearch) {
+      debugPrint('[SearchRepo] Semantic search disabled');
+      _isolate?.dispose();
+      _isolate = null;
+      return;
+    }
 
     await _modelService.ensureAvailable(model);
 

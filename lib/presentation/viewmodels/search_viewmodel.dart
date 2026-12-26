@@ -149,6 +149,13 @@ class SearchViewModel extends ChangeNotifier {
       return;
     }
 
+    if (!SearchRepository.enableSemanticSearch) {
+      _results = [];
+      _isSearching = false;
+      notifyListeners();
+      return;
+    }
+
     // Not a reference. Hold the previous rows off the screen and wait for the
     // typing to settle before paying for an embedding.
     _results = [];
