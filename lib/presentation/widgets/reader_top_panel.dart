@@ -7,11 +7,7 @@ class ReaderTopPanel extends StatefulWidget {
   final SearchViewModel? searchViewModel;
   final void Function(String bookId, int page)? onResultTap;
 
-  const ReaderTopPanel({
-    super.key,
-    this.searchViewModel,
-    this.onResultTap,
-  });
+  const ReaderTopPanel({super.key, this.searchViewModel, this.onResultTap});
 
   @override
   ReaderTopPanelState createState() => ReaderTopPanelState();
@@ -19,13 +15,6 @@ class ReaderTopPanel extends StatefulWidget {
 
 class ReaderTopPanelState extends State<ReaderTopPanel> {
   static const double panelHeight = 52;
-
-  // Design palette
-  static const Color _bg = Color(0xFFFAFAFA);
-  static const Color _line = Color(0xFFE4E4E7);
-  static const Color _ink = Color(0xFF18181B);
-  static const Color _mid = Color(0xFF71717A);
-  static const Color _fill = Color(0xFFF4F4F5);
 
   bool _isOpen = false;
 
@@ -97,11 +86,13 @@ class ReaderTopPanelState extends State<ReaderTopPanel> {
   bool get _hasError => _searchVm != null && _searchVm!.error != null;
 
   bool get _showResults =>
-      _isOpen && (_hasResults || _hasError || (_searchVm?.isSearching ?? false));
+      _isOpen &&
+      (_hasResults || _hasError || (_searchVm?.isSearching ?? false));
 
   @override
   Widget build(BuildContext context) {
     if (!_isOpen) return const SizedBox.shrink();
+    final scheme = Theme.of(context).colorScheme;
 
     // Counts as part of the text field for "tap outside" purposes. Without
     // this, a pointer down on a result row unfocuses the field first, which
@@ -118,9 +109,11 @@ class ReaderTopPanelState extends State<ReaderTopPanel> {
           children: [
             Container(
               height: panelHeight,
-              decoration: const BoxDecoration(
-                color: _bg,
-                border: Border(bottom: BorderSide(color: _line)),
+              decoration: BoxDecoration(
+                color: scheme.surface,
+                border: Border(
+                  bottom: BorderSide(color: scheme.outlineVariant),
+                ),
               ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -130,8 +123,8 @@ class ReaderTopPanelState extends State<ReaderTopPanel> {
                       child: Container(
                         height: 34,
                         decoration: BoxDecoration(
-                          color: _fill,
-                          border: Border.all(color: _line),
+                          color: scheme.surfaceContainerHighest,
+                          border: Border.all(color: scheme.outlineVariant),
                           borderRadius: BorderRadius.circular(8),
                         ),
                         padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -139,31 +132,39 @@ class ReaderTopPanelState extends State<ReaderTopPanel> {
                         child: TextField(
                           controller: _textController,
                           focusNode: _focusNode,
-                          style: const TextStyle(fontSize: 14, color: _ink),
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: scheme.onSurface,
+                          ),
                           decoration: InputDecoration(
                             hintText: (_searchVm?.isModelLoading ?? false)
                                 ? 'Loading search...'
                                 : 'Search verses, books, words...',
-                            hintStyle: const TextStyle(
-                              color: _mid,
+                            hintStyle: TextStyle(
+                              color: scheme.onSurfaceVariant,
                               fontSize: 14,
                             ),
                             border: InputBorder.none,
                             contentPadding: EdgeInsets.zero,
                             isDense: true,
                           ),
-                          onChanged: (query) => _searchVm?.onQueryChanged(query),
+                          onChanged: (query) =>
+                              _searchVm?.onQueryChanged(query),
                         ),
                       ),
                     ),
                     const SizedBox(width: 8),
                     GestureDetector(
                       onTap: _dismiss,
-                      child: const SizedBox(
+                      child: SizedBox(
                         width: 34,
                         height: 34,
                         child: Center(
-                          child: Icon(Icons.close, size: 14, color: _mid),
+                          child: Icon(
+                            Icons.close,
+                            size: 14,
+                            color: scheme.onSurfaceVariant,
+                          ),
                         ),
                       ),
                     ),
@@ -175,11 +176,11 @@ class ReaderTopPanelState extends State<ReaderTopPanel> {
             // === Search loading indicator ===
             if (_isOpen && (_searchVm?.isSearching ?? false))
               Container(
-                color: _bg,
+                color: scheme.surface,
                 child: LinearProgressIndicator(
                   minHeight: 1.5,
-                  color: _ink,
-                  backgroundColor: _line,
+                  color: scheme.primary,
+                  backgroundColor: scheme.outlineVariant,
                 ),
               ),
 
@@ -193,19 +194,20 @@ class ReaderTopPanelState extends State<ReaderTopPanel> {
 
   Widget _buildResultsSection() {
     final vm = _searchVm!;
+    final scheme = Theme.of(context).colorScheme;
 
     // Error state
     if (vm.error != null) {
       return Container(
         width: double.infinity,
-        decoration: const BoxDecoration(
-          color: _bg,
-          border: Border(bottom: BorderSide(color: _line)),
+        decoration: BoxDecoration(
+          color: scheme.surface,
+          border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
         ),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Text(
           vm.error!,
-          style: const TextStyle(color: _mid, fontSize: 13),
+          style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
         ),
       );
     }
@@ -214,12 +216,12 @@ class ReaderTopPanelState extends State<ReaderTopPanel> {
     if (vm.results.isEmpty && !vm.isSearching) {
       return Container(
         width: double.infinity,
-        decoration: const BoxDecoration(
-          color: _bg,
-          border: Border(bottom: BorderSide(color: _line)),
+        decoration: BoxDecoration(
+          color: scheme.surface,
+          border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
         ),
         padding: const EdgeInsets.symmetric(vertical: 16),
-        child: const Center(
+        child: Center(
           child: Text(
             'NO RESULTS',
             style: TextStyle(
@@ -227,7 +229,7 @@ class ReaderTopPanelState extends State<ReaderTopPanel> {
               fontSize: 10,
               fontWeight: FontWeight.w600,
               letterSpacing: 1.5,
-              color: _mid,
+              color: scheme.onSurfaceVariant,
             ),
           ),
         ),
@@ -239,9 +241,9 @@ class ReaderTopPanelState extends State<ReaderTopPanel> {
     if (resultCount == 0) return const SizedBox.shrink();
 
     return Container(
-      decoration: const BoxDecoration(
-        color: _bg,
-        border: Border(bottom: BorderSide(color: _line)),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -250,13 +252,17 @@ class ReaderTopPanelState extends State<ReaderTopPanel> {
             if (i > 0)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Divider(height: 0.5, thickness: 0.5, color: _line),
+                child: Divider(
+                  height: 0.5,
+                  thickness: 0.5,
+                  color: scheme.outlineVariant,
+                ),
               ),
             SizedBox(
               height: 44,
               child: InkWell(
-                splashColor: _fill,
-                highlightColor: _fill,
+                splashColor: scheme.surfaceContainerHighest,
+                highlightColor: scheme.surfaceContainerHighest,
                 onTap: () {
                   final result = vm.results[i];
                   widget.onResultTap?.call(
@@ -272,24 +278,28 @@ class ReaderTopPanelState extends State<ReaderTopPanel> {
                       Expanded(
                         child: Text(
                           vm.results[i].index.reference,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: 'AveriaSerifLibre',
                             fontSize: 14,
-                            color: _ink,
+                            color: scheme.onSurface,
                           ),
                         ),
                       ),
                       Text(
                         'pg ${vm.results[i].index.page + 1}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: 'monospace',
                           fontSize: 11,
-                          color: _mid,
+                          color: scheme.onSurfaceVariant,
                           letterSpacing: 0.5,
                         ),
                       ),
                       const SizedBox(width: 8),
-                      const Icon(Icons.chevron_right, size: 14, color: _line),
+                      Icon(
+                        Icons.chevron_right,
+                        size: 14,
+                        color: scheme.outlineVariant,
+                      ),
                     ],
                   ),
                 ),
