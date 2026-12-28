@@ -10,7 +10,7 @@ use std::ffi::c_char;
 use std::fs;
 use usfm::{ArchivedBook, parse};
 
-use crate::painter::{Dimensions, Paint, Painter, Renderer, TextStyle};
+use crate::painter::{Dimensions, Paint, Painter, Renderer, TextStyle, Vec2};
 
 fn main() {
     // Get the file path from command line arguments
@@ -150,6 +150,7 @@ fn main() {
     let dim = Dimensions {
         width: 344.0,
         height: 702.0,
+        padding: Vec2 { x: 0.0, y: 0.0 },
         header_height: 702.0 / 5.0,
         drop_cap_padding: 20.0,
         columns: 2,

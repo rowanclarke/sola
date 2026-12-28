@@ -25,14 +25,14 @@ class SinglePageReader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return PageView.builder(
-      key: pageViewKey,
-      controller: controller,
-      itemCount: book.pageCount,
-      onPageChanged: onPageChanged,
-      itemBuilder: (_, i) => Padding(
-        padding: pagePadding,
-        child: Center(
+    return Padding(
+      padding: pagePadding,
+      child: PageView.builder(
+        key: pageViewKey,
+        controller: controller,
+        itemCount: book.pageCount,
+        onPageChanged: onPageChanged,
+        itemBuilder: (_, i) => Center(
           child: RenderedPageSlot(
             book: book,
             index: i,

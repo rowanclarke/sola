@@ -25,8 +25,13 @@ class ReaderLayoutEngine {
     ReaderLayoutMode? currentMode,
     ReaderRenderStyle style = ReaderRenderStyle.defaultStyle,
   }) {
-    final reference = _referenceDimensions(viewport);
-    final available = _availableContent(viewport.contentSize);
+    final renderPadding = _renderPadding(viewport);
+    final reference = _referenceDimensions(viewport, renderPadding);
+    final contentPadding = _paddingFor(viewport.contentSize);
+    final available = Size(
+      math.max(1, viewport.contentSize.width - 2 * contentPadding.dx),
+      math.max(1, viewport.contentSize.height - 2 * contentPadding.dy),
+    );
     final fit = _chooseFit(reference, available, currentMode);
     final scale = math.min(1.0, fit.scale);
     final renderPageMode = fit.mode == ReaderLayoutMode.halfPage
@@ -50,6 +55,7 @@ class ReaderLayoutEngine {
         pageSize: pageSize,
         columns: columns,
         gutter: gutter,
+        padding: renderPadding,
         headerHeight: pageSize.height / 5,
         dropCapPadding: 20,
         style: style,
@@ -58,25 +64,31 @@ class ReaderLayoutEngine {
     );
   }
 
-  _ReferenceDimensions _referenceDimensions(ReaderViewport viewport) {
+  Offset _renderPadding(ReaderViewport viewport) {
     final screen = viewport.orientedDisplaySize;
     final availableWidth = screen.width - viewport.safePadding.horizontal;
     final availableHeight = screen.height - viewport.safePadding.vertical;
-    final pad = padFraction * math.min(availableWidth, availableHeight);
+    return _paddingFor(Size(availableWidth, availableHeight));
+  }
+
+  _ReferenceDimensions _referenceDimensions(
+    ReaderViewport viewport,
+    Offset padding,
+  ) {
+    final screen = viewport.orientedDisplaySize;
+    final availableWidth = screen.width - viewport.safePadding.horizontal;
+    final availableHeight = screen.height - viewport.safePadding.vertical;
     return _ReferenceDimensions(
       Size(
-        math.max(1, availableWidth - 2 * pad),
-        math.max(1, availableHeight - 2 * pad),
+        math.max(1, availableWidth - 2 * padding.dx),
+        math.max(1, availableHeight - 2 * padding.dy),
       ),
     );
   }
 
-  Size _availableContent(Size contentSize) {
-    final pad = padFraction * math.min(contentSize.width, contentSize.height);
-    return Size(
-      math.max(1, contentSize.width - 2 * pad),
-      math.max(1, contentSize.height - 2 * pad),
-    );
+  Offset _paddingFor(Size size) {
+    final pad = padFraction * math.min(size.width, size.height);
+    return Offset(pad, pad);
   }
 
   _LayoutFit _chooseFit(

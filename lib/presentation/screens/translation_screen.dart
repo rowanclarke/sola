@@ -7,14 +7,9 @@ import '../viewmodels/reader_viewmodel.dart';
 import '../viewmodels/search_viewmodel.dart';
 import '../viewmodels/translation_setup_viewmodel.dart';
 import '../viewmodels/translations_viewmodel.dart';
+import '../widgets/language_filter_sheet.dart';
 import '../widgets/selectable_list_row.dart';
 import 'settings_screen.dart' show SettingsHeader;
-
-const _ink = Color(0xFF18181b);
-const _mid = Color(0xFF71717a);
-const _bg = Color(0xFFFAFAFA);
-const _fill = Color(0xFFF4F4F5);
-const _line = Color(0xFFE4E4E7);
 
 class TranslationScreen extends StatefulWidget {
   const TranslationScreen({super.key});
@@ -45,14 +40,15 @@ class _TranslationScreenState extends State<TranslationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: _bg,
+      backgroundColor: scheme.surface,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const SettingsHeader(title: 'Select Translation'),
-            const Divider(height: 1, color: _line),
+            Divider(height: 1, color: scheme.outlineVariant),
             _buildSearch(),
             Expanded(
               child:
@@ -83,9 +79,10 @@ class _TranslationScreenState extends State<TranslationScreen> {
                           else
                             for (final translation in downloaded)
                               _downloadedRow(translations, setup, translation),
-                          _availableHeader(setup),
+                          _availableHeader(),
+                          _filterTags(setup),
                           if (available.isEmpty)
-                            _emptyRow('No available translations')
+                            _emptyRow('No translations with these filters')
                           else
                             for (final translation in available)
                               _availableRow(setup, translation),
@@ -101,6 +98,7 @@ class _TranslationScreenState extends State<TranslationScreen> {
   }
 
   Widget _buildSearch() {
+    final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
       child: TextField(
@@ -111,11 +109,19 @@ class _TranslationScreenState extends State<TranslationScreen> {
         },
         decoration: InputDecoration(
           hintText: 'Search translations...',
-          hintStyle: const TextStyle(color: _mid, fontSize: 14),
-          prefixIcon: const Icon(Icons.search, size: 18, color: _mid),
+          hintStyle: TextStyle(color: scheme.onSurfaceVariant, fontSize: 14),
+          prefixIcon: Icon(
+            Icons.search,
+            size: 18,
+            color: scheme.onSurfaceVariant,
+          ),
           suffixIcon: _query.isNotEmpty
               ? IconButton(
-                  icon: const Icon(Icons.close, size: 16, color: _mid),
+                  icon: Icon(
+                    Icons.close,
+                    size: 16,
+                    color: scheme.onSurfaceVariant,
+                  ),
                   onPressed: () {
                     _searchController.clear();
                     setState(() => _query = '');
@@ -126,22 +132,22 @@ class _TranslationScreenState extends State<TranslationScreen> {
                 )
               : null,
           filled: true,
-          fillColor: _fill,
+          fillColor: scheme.surfaceContainerHighest,
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 12,
             vertical: 10,
           ),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(10),
-            borderSide: const BorderSide(color: _line),
+            borderSide: BorderSide(color: scheme.outlineVariant),
           ),
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(10),
-            borderSide: const BorderSide(color: _line),
+            borderSide: BorderSide(color: scheme.outlineVariant),
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(10),
-            borderSide: const BorderSide(color: _ink),
+            borderSide: BorderSide(color: scheme.primary),
           ),
         ),
       ),
@@ -149,48 +155,163 @@ class _TranslationScreenState extends State<TranslationScreen> {
   }
 
   Widget _sectionTitle(String title) {
+    final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
       child: Text(
         title.toUpperCase(),
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 10,
           fontWeight: FontWeight.w600,
-          color: _mid,
+          color: scheme.onSurfaceVariant,
           letterSpacing: 1.2,
         ),
       ),
     );
   }
 
-  Widget _availableHeader(TranslationSetupViewModel setup) {
-    final language = setup.selectedLanguageInfo;
+  Widget _availableHeader() {
+    final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
-      child: Row(
+      child: Text(
+        'AVAILABLE TRANSLATIONS',
+        style: TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.w600,
+          color: scheme.onSurfaceVariant,
+          letterSpacing: 1.2,
+        ),
+      ),
+    );
+  }
+
+  Widget _filterTags(TranslationSetupViewModel setup) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          const Expanded(
-            child: Text(
-              'AVAILABLE TRANSLATIONS',
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
-                color: _mid,
-                letterSpacing: 1.2,
+          Icon(Icons.filter_list, size: 18, color: scheme.onSurfaceVariant),
+          _filterTag(
+            label: setup.selectedLanguageLabel,
+            state: FilterTagState.enabled,
+            trailing: Icons.arrow_drop_down,
+            onTap: () => _showLanguageFilterSheet(
+              setup,
+              LanguageFilterSheetMode.language,
+            ),
+          ),
+          if (setup.hasDialectOptions)
+            _filterTag(
+              label: setup.selectedDialectLabel,
+              state: setup.selectedFilterRegion == null
+                  ? FilterTagState.disabled
+                  : FilterTagState.enabled,
+              trailing: Icons.arrow_drop_down,
+              onTap: () => _showLanguageFilterSheet(
+                setup,
+                LanguageFilterSheetMode.dialect,
               ),
             ),
-          ),
-          OutlinedButton(
-            onPressed: () => context.goToLanguage(),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: _ink,
-              side: const BorderSide(color: _line),
-              visualDensity: VisualDensity.compact,
+          if (setup.hasScriptOptions)
+            _filterTag(
+              label: setup.selectedScriptLabel,
+              state: setup.selectedFilterScript == null
+                  ? FilterTagState.disabled
+                  : FilterTagState.enabled,
+              trailing: Icons.arrow_drop_down,
+              onTap: () => _showLanguageFilterSheet(
+                setup,
+                LanguageFilterSheetMode.script,
+              ),
             ),
-            child: Text(
-              language?.description ?? setup.selectedLanguageCode ?? 'Select language',
-            ),
+          _filterTag(
+            label: 'OT',
+            state: setup.collectionFilters[BibleCollection.ot]!,
+            onTap: () => setup.cycleCollectionFilter(BibleCollection.ot),
           ),
+          _filterTag(
+            label: 'NT',
+            state: setup.collectionFilters[BibleCollection.nt]!,
+            onTap: () => setup.cycleCollectionFilter(BibleCollection.nt),
+          ),
+          _filterTag(
+            label: 'DC',
+            state: setup.collectionFilters[BibleCollection.dc]!,
+            onTap: () => setup.cycleCollectionFilter(BibleCollection.dc),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showLanguageFilterSheet(
+    TranslationSetupViewModel setup,
+    LanguageFilterSheetMode mode,
+  ) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      constraints: BoxConstraints(
+        minWidth: MediaQuery.sizeOf(context).width,
+        maxWidth: MediaQuery.sizeOf(context).width,
+      ),
+      builder: (_) => ChangeNotifierProvider.value(
+        value: setup,
+        child: Consumer<TranslationSetupViewModel>(
+          builder: (context, setup, _) =>
+              LanguageFilterSheet(setup: setup, initialMode: mode),
+        ),
+      ),
+    );
+  }
+
+  Widget _filterTag({
+    required String label,
+    required FilterTagState state,
+    required VoidCallback onTap,
+    IconData? trailing,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final selected = state == FilterTagState.enabled;
+    final exclusive = state == FilterTagState.exclusive;
+    final foreground = selected
+        ? scheme.primary
+        : exclusive
+        ? scheme.error
+        : scheme.onSurface;
+    final background = selected
+        ? scheme.primary.withAlpha(31)
+        : exclusive
+        ? scheme.error.withAlpha(31)
+        : Colors.transparent;
+    final border = selected
+        ? scheme.primary
+        : exclusive
+        ? scheme.error
+        : scheme.outlineVariant;
+    return OutlinedButton(
+      onPressed: onTap,
+      style: OutlinedButton.styleFrom(
+        backgroundColor: background,
+        foregroundColor: foreground,
+        side: BorderSide(color: border),
+        visualDensity: VisualDensity.compact,
+        padding: EdgeInsets.only(left: 12, right: 12),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label),
+          if (trailing != null) ...[
+            const SizedBox(width: 4),
+            Icon(trailing, size: 16),
+          ],
         ],
       ),
     );
@@ -235,7 +356,11 @@ class _TranslationScreenState extends State<TranslationScreen> {
     if (state == DownloadState.serializing) {
       return _cancelButton(vm);
     }
-    return const Icon(Icons.chevron_right, size: 20, color: _mid);
+    return Icon(
+      Icons.chevron_right,
+      size: 20,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
   }
 
   Widget? _availableTrailing(
@@ -251,7 +376,11 @@ class _TranslationScreenState extends State<TranslationScreen> {
 
   Widget _cancelButton(TranslationSetupViewModel vm) {
     return IconButton(
-      icon: const Icon(Icons.close, size: 18, color: _mid),
+      icon: Icon(
+        Icons.close,
+        size: 18,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
       visualDensity: VisualDensity.compact,
       onPressed: vm.cancelTranslation,
     );
@@ -262,25 +391,32 @@ class _TranslationScreenState extends State<TranslationScreen> {
     Translation translation,
   ) {
     return IconButton(
-      icon: const Icon(Icons.download, size: 18, color: _mid),
+      icon: Icon(
+        Icons.download,
+        size: 18,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
       visualDensity: VisualDensity.compact,
       onPressed: () => _download(vm, translation),
     );
   }
 
   Widget _translationIcon(bool isSelected) {
+    final scheme = Theme.of(context).colorScheme;
     return Container(
       width: 36,
       height: 36,
       decoration: BoxDecoration(
-        color: isSelected ? _ink : Colors.transparent,
-        border: Border.all(color: isSelected ? _ink : _line),
+        color: isSelected ? scheme.primary : Colors.transparent,
+        border: Border.all(
+          color: isSelected ? scheme.primary : scheme.outlineVariant,
+        ),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Icon(
         Icons.menu_book_outlined,
         size: 18,
-        color: isSelected ? Colors.white : _mid,
+        color: isSelected ? scheme.onPrimary : scheme.onSurfaceVariant,
       ),
     );
   }
@@ -288,7 +424,13 @@ class _TranslationScreenState extends State<TranslationScreen> {
   Widget _emptyRow(String text) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-      child: Text(text, style: const TextStyle(fontSize: 14, color: _mid)),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 14,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
     );
   }
 
@@ -306,7 +448,8 @@ class _TranslationScreenState extends State<TranslationScreen> {
     final ids = {for (final t in downloaded) t.id};
     for (final t in setup.filteredTranslations) {
       final state = setup.getDownloadState(t.id);
-      if ((state == DownloadState.serializing || state == DownloadState.ready) &&
+      if ((state == DownloadState.serializing ||
+              state == DownloadState.ready) &&
           ids.add(t.id)) {
         downloaded.add(t);
       }

@@ -12,7 +12,11 @@ pub enum StackDirection {
 /// What lives in the painter's buffer before paint_paragraph() processes it.
 /// This is a cross-container flat stream.
 pub enum BufferEntry {
-    Segment { text: String, style: Style, section: Section },
+    Segment {
+        text: String,
+        style: Style,
+        section: Section,
+    },
     StateDep(Box<dyn Fn(&mut LayoutState) -> (String, Style)>, Section),
     BeginGrouped,
     EndGrouped,

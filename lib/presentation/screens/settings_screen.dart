@@ -6,12 +6,6 @@ import '../../core/models/translation.dart';
 import '../viewmodels/settings_viewmodel.dart';
 import '../viewmodels/translations_viewmodel.dart';
 
-const _ink = Color(0xFF18181b);
-const _mid = Color(0xFF71717a);
-const _bg = Color(0xFFFAFAFA);
-const _line = Color(0xFFE4E4E7);
-const _card = Colors.white;
-
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
 
@@ -30,14 +24,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: _bg,
+      backgroundColor: scheme.surface,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const SettingsHeader(title: 'Settings'),
-            const Divider(height: 1, color: _line),
+            Divider(height: 1, color: scheme.outlineVariant),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.symmetric(vertical: 12),
@@ -61,9 +56,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       builder: (context, vm, _) {
         return SettingsCard(
           label: 'Current Translation',
-          children: [
-            _buildCurrentTranslation(vm.current),
-          ],
+          children: [_buildCurrentTranslation(vm.current)],
         );
       },
     );
@@ -143,7 +136,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       title: title,
       subtitle: subtitle,
       trailing: IconButton(
-        icon: const Icon(Icons.delete_outline, size: 20, color: _mid),
+        icon: Icon(
+          Icons.delete_outline,
+          size: 20,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
         onPressed: () => _clearCache(message, clear),
       ),
     );
@@ -156,10 +153,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await clear();
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(message),
-          duration: const Duration(seconds: 2),
-        ),
+        SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
       );
     }
   }
@@ -173,21 +167,22 @@ class SettingsHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 8, 24, 8),
       child: Row(
         children: [
           IconButton(
-            icon: const Icon(Icons.arrow_back, size: 20, color: _ink),
+            icon: Icon(Icons.arrow_back, size: 20, color: scheme.onSurface),
             onPressed: () => context.goBack(),
           ),
           const SizedBox(width: 4),
           Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.w700,
-              color: _ink,
+              color: scheme.onSurface,
               letterSpacing: -0.5,
             ),
           ),
@@ -202,22 +197,19 @@ class SettingsCard extends StatelessWidget {
   final String label;
   final List<Widget> children;
 
-  const SettingsCard({
-    super.key,
-    required this.label,
-    required this.children,
-  });
+  const SettingsCard({super.key, required this.label, required this.children});
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       child: Container(
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
-          color: _card,
+          color: scheme.surface,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: _line),
+          border: Border.all(color: scheme.outlineVariant),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -226,10 +218,10 @@ class SettingsCard extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
               child: Text(
                 label.toUpperCase(),
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 10,
                   fontWeight: FontWeight.w600,
-                  color: _mid,
+                  color: scheme.onSurfaceVariant,
                   letterSpacing: 1.2,
                 ),
               ),
@@ -261,12 +253,15 @@ class SettingsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return InkWell(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-        decoration: const BoxDecoration(
-          border: Border(top: BorderSide(color: _line, width: 0.5)),
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(color: scheme.outlineVariant, width: 0.5),
+          ),
         ),
         child: Row(
           children: [
@@ -276,13 +271,16 @@ class SettingsRow extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(fontSize: 15, color: _ink),
+                    style: TextStyle(fontSize: 15, color: scheme.onSurface),
                   ),
                   if (subtitle != null) ...[
                     const SizedBox(height: 2),
                     Text(
                       subtitle!,
-                      style: const TextStyle(fontSize: 12, color: _mid),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
                   ],
                 ],
@@ -290,7 +288,11 @@ class SettingsRow extends StatelessWidget {
             ),
             if (trailing != null) trailing!,
             if (showChevron)
-              const Icon(Icons.chevron_right, size: 18, color: _mid),
+              Icon(
+                Icons.chevron_right,
+                size: 18,
+                color: scheme.onSurfaceVariant,
+              ),
           ],
         ),
       ),

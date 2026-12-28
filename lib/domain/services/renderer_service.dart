@@ -7,14 +7,87 @@ import 'package:rust/rust.dart' as rust;
 import 'package:sola/domain/rendering/page_render_config.dart';
 
 const _defaultStyles = [
-  (rust.Style.NORMAL, TextStyle(fontFamily: 'AveriaSerifLibre', fontSize: 16, height: 1.5, letterSpacing: 0, wordSpacing: 0)),
-  (rust.Style.HEADER, TextStyle(fontFamily: 'AveriaSerifLibre', fontSize: 24, height: 1.0, letterSpacing: 0, wordSpacing: 0)),
-  (rust.Style.VERSE, TextStyle(fontFamily: 'AveriaSerifLibre', fontSize: 10, height: 1.0, letterSpacing: 0, wordSpacing: 0)),
-  (rust.Style.CHAPTER, TextStyle(fontFamily: 'AveriaSerifLibre', fontSize: 48, height: 1.0, letterSpacing: 0, wordSpacing: 0)),
-  (rust.Style.WORD, TextStyle(fontFamily: 'AveriaSerifLibre', fontSize: 16, height: 1.5, letterSpacing: 0, wordSpacing: 0, decoration: TextDecoration.underline)),
-  (rust.Style.CALLER, TextStyle(fontFamily: 'AveriaSerifLibre', fontSize: 10, height: 1.0, letterSpacing: 0, wordSpacing: 0)),
-  (rust.Style.FOOTNOTE, TextStyle(fontFamily: 'AveriaSerifLibre', fontSize: 12, height: 1.5, letterSpacing: 0, wordSpacing: 0)),
-  (rust.Style.CROSSREF, TextStyle(fontFamily: 'AveriaSerifLibre', fontSize: 12, height: 1.5, letterSpacing: 0, wordSpacing: 0)),
+  (
+    rust.Style.NORMAL,
+    TextStyle(
+      fontFamily: 'AveriaSerifLibre',
+      fontSize: 16,
+      height: 1.5,
+      letterSpacing: 0,
+      wordSpacing: 0,
+    ),
+  ),
+  (
+    rust.Style.HEADER,
+    TextStyle(
+      fontFamily: 'AveriaSerifLibre',
+      fontSize: 24,
+      height: 1.0,
+      letterSpacing: 0,
+      wordSpacing: 0,
+    ),
+  ),
+  (
+    rust.Style.VERSE,
+    TextStyle(
+      fontFamily: 'AveriaSerifLibre',
+      fontSize: 10,
+      height: 1.0,
+      letterSpacing: 0,
+      wordSpacing: 0,
+    ),
+  ),
+  (
+    rust.Style.CHAPTER,
+    TextStyle(
+      fontFamily: 'AveriaSerifLibre',
+      fontSize: 48,
+      height: 1.0,
+      letterSpacing: 0,
+      wordSpacing: 0,
+    ),
+  ),
+  (
+    rust.Style.WORD,
+    TextStyle(
+      fontFamily: 'AveriaSerifLibre',
+      fontSize: 16,
+      height: 1.5,
+      letterSpacing: 0,
+      wordSpacing: 0,
+      decoration: TextDecoration.underline,
+    ),
+  ),
+  (
+    rust.Style.CALLER,
+    TextStyle(
+      fontFamily: 'AveriaSerifLibre',
+      fontSize: 10,
+      height: 1.0,
+      letterSpacing: 0,
+      wordSpacing: 0,
+    ),
+  ),
+  (
+    rust.Style.FOOTNOTE,
+    TextStyle(
+      fontFamily: 'AveriaSerifLibre',
+      fontSize: 12,
+      height: 1.5,
+      letterSpacing: 0,
+      wordSpacing: 0,
+    ),
+  ),
+  (
+    rust.Style.CROSSREF,
+    TextStyle(
+      fontFamily: 'AveriaSerifLibre',
+      fontSize: 12,
+      height: 1.5,
+      letterSpacing: 0,
+      wordSpacing: 0,
+    ),
+  ),
 ];
 
 void registerDefaultStyles(Pointer<Void> renderer) {
@@ -48,10 +121,7 @@ class RendererService {
     debugPrint('[RendererSvc] Styles registered');
   }
 
-  Pointer<Void> layout(
-    Pointer<Void> book,
-    PageRenderConfig config,
-  ) {
+  Pointer<Void> layout(Pointer<Void> book, PageRenderConfig config) {
     debugPrint(
       '[RendererSvc] Layout: ${config.pageSize.width.toInt()}x'
       '${config.pageSize.height.toInt()} in ${config.columns} column(s)',
@@ -62,6 +132,8 @@ class RendererService {
       rust.Dimensions(
         config.pageSize.width,
         config.pageSize.height,
+        paddingX: config.padding.dx,
+        paddingY: config.padding.dy,
         headerHeight: config.headerHeight,
         dropCapPadding: config.dropCapPadding,
         columns: config.columns,

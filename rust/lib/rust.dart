@@ -3,7 +3,8 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 import 'dart:ui' show Color;
-import 'package:flutter/painting.dart' show TextDecoration, TextStyle, FontWeight, TextBaseline;
+import 'package:flutter/painting.dart'
+    show TextDecoration, TextStyle, FontWeight, TextBaseline;
 import 'rust_bindings_generated.dart' as bind;
 export 'rust_bindings_generated.dart' show Style;
 
@@ -13,6 +14,8 @@ void _log(String msg) => print(msg);
 class Dimensions {
   final double width;
   final double height;
+  final double paddingX;
+  final double paddingY;
   final double headerHeight;
   final double dropCapPadding;
 
@@ -26,6 +29,8 @@ class Dimensions {
   Dimensions(
     this.width,
     this.height, {
+    this.paddingX = 0,
+    this.paddingY = 0,
     required this.headerHeight,
     required this.dropCapPadding,
     this.columns = 1,
@@ -140,7 +145,9 @@ void registerStyle(
   ctextStyle.ref.height = textStyle.height!;
   ctextStyle.ref.letter_spacing = textStyle.letterSpacing!;
   ctextStyle.ref.word_spacing = textStyle.wordSpacing!;
-  ctextStyle.ref.underline = (textStyle.decoration == TextDecoration.underline) ? 1 : 0;
+  ctextStyle.ref.underline = (textStyle.decoration == TextDecoration.underline)
+      ? 1
+      : 0;
   _bindings.register_style(renderer, style, ctextStyle);
 }
 
@@ -227,6 +234,8 @@ Pointer<Void> layout(
   final cdim = calloc<bind.Dimensions>();
   cdim.ref.width = dim.width;
   cdim.ref.height = dim.height;
+  cdim.ref.padding.x = dim.paddingX;
+  cdim.ref.padding.y = dim.paddingY;
   cdim.ref.header_height = dim.headerHeight;
   cdim.ref.drop_cap_padding = dim.dropCapPadding;
   cdim.ref.columns = dim.columns;
@@ -261,7 +270,10 @@ Pointer<Void> layout(
       e.errorLen,
     );
     _checkError(e.error, e.errorLen);
-    return (pages: _takeBytes(out, outLen), offsets: _takeBytes(outIndex, outIndexLen));
+    return (
+      pages: _takeBytes(out, outLen),
+      offsets: _takeBytes(outIndex, outIndexLen),
+    );
   } finally {
     malloc.free(out);
     malloc.free(outLen);
@@ -385,7 +397,9 @@ Pointer<Void> loadSearchEngine(
   String hnswBasename,
   Uint8List idx,
 ) {
-  _log('[FFI] loadSearchEngine: model=${model.length}B tokenizer=${tokenizer.length}B idx=${idx.length}B');
+  _log(
+    '[FFI] loadSearchEngine: model=${model.length}B tokenizer=${tokenizer.length}B idx=${idx.length}B',
+  );
   final modelPtr = _toNative(model);
   final tokenizerPtr = _toNative(tokenizer);
   final hnswDirPtr = hnswDir.toNativeUtf8();
@@ -442,11 +456,7 @@ Pointer<Void> loadSearchEngine(
   );
 }
 
-Index getSearchResult(
-  Pointer<Void> engine,
-  Pointer<Void> refIndex,
-  int id,
-) {
+Index getSearchResult(Pointer<Void> engine, Pointer<Void> refIndex, int id) {
   final page = malloc<Size>();
   final book = malloc<Pointer<Utf8>>();
   final bookLen = malloc<Size>();
@@ -537,7 +547,11 @@ class ReferenceIndex {
       failure = error;
     }
     // finish() consumes the builder either way, so always call it.
-    final index = _bindings.ref_index_builder_finish(builder, e.error, e.errorLen);
+    final index = _bindings.ref_index_builder_finish(
+      builder,
+      e.error,
+      e.errorLen,
+    );
     try {
       if (failure != null) {
         _bindings.ref_index_free(index);
