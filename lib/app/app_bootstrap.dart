@@ -1,10 +1,9 @@
-import 'dart:developer';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 
 import '../data/repositories/bible_repository.dart';
+import '../data/repositories/language_display_name_repository.dart';
 import '../data/repositories/language_repository.dart';
 import '../data/repositories/library_repository.dart';
 import '../data/repositories/renderer_repository.dart';
@@ -34,13 +33,15 @@ class AppBootstrap {
     await sessionRepository.init();
 
     final libraryRepository = LibraryRepository(fileService: fileService);
+    final languageDisplayNameRepository = LanguageDisplayNameRepository(
+      fileService: fileService,
+    );
     final languageRepository = LanguageRepository(
       fileService: fileService,
       libraryRepository: libraryRepository,
+      displayNames: languageDisplayNameRepository,
     );
-    final bibleRepository = BibleRepository(
-      fileService: fileService,
-    );
+    final bibleRepository = BibleRepository(fileService: fileService);
     final rendererRepository = RendererRepository(
       fileService: fileService,
       rendererService: rendererService,
