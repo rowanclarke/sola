@@ -14,7 +14,8 @@ class ReaderTopPanel extends StatefulWidget {
 }
 
 class ReaderTopPanelState extends State<ReaderTopPanel> {
-  static const double panelHeight = 52;
+  static const double textFieldHeight = 48;
+  static const double panelHeight = textFieldHeight + 18;
 
   bool _isOpen = false;
 
@@ -121,7 +122,7 @@ class ReaderTopPanelState extends State<ReaderTopPanel> {
                   children: [
                     Expanded(
                       child: Container(
-                        height: 34,
+                        height: textFieldHeight,
                         decoration: BoxDecoration(
                           color: scheme.surfaceContainerHighest,
                           border: Border.all(color: scheme.outlineVariant),
@@ -138,8 +139,8 @@ class ReaderTopPanelState extends State<ReaderTopPanel> {
                           ),
                           decoration: InputDecoration(
                             hintText: (_searchVm?.isModelLoading ?? false)
-                                ? 'Loading search...'
-                                : 'Search verses, books, words...',
+                                ? 'Loading...'
+                                : 'Go to...',
                             hintStyle: TextStyle(
                               color: scheme.onSurfaceVariant,
                               fontSize: 14,
@@ -158,7 +159,7 @@ class ReaderTopPanelState extends State<ReaderTopPanel> {
                       onTap: _dismiss,
                       child: SizedBox(
                         width: 34,
-                        height: 34,
+                        height: textFieldHeight,
                         child: Center(
                           child: Icon(
                             Icons.close,

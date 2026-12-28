@@ -82,7 +82,7 @@ class _TranslationScreenState extends State<TranslationScreen> {
                           _availableHeader(),
                           _filterTags(setup),
                           if (available.isEmpty)
-                            _emptyRow('No available translations')
+                            _emptyRow('No translations with these filters')
                           else
                             for (final translation in available)
                               _availableRow(setup, translation),
@@ -283,12 +283,12 @@ class _TranslationScreenState extends State<TranslationScreen> {
     final foreground = selected
         ? scheme.primary
         : exclusive
-        ? scheme.onError
+        ? scheme.error
         : scheme.onSurface;
     final background = selected
         ? scheme.primary.withAlpha(31)
         : exclusive
-        ? scheme.error
+        ? scheme.error.withAlpha(31)
         : Colors.transparent;
     final border = selected
         ? scheme.primary
@@ -302,7 +302,7 @@ class _TranslationScreenState extends State<TranslationScreen> {
         foregroundColor: foreground,
         side: BorderSide(color: border),
         visualDensity: VisualDensity.compact,
-        padding: EdgeInsets.only(left: exclusive ? 8 : 12, right: 12),
+        padding: EdgeInsets.only(left: 12, right: 12),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
