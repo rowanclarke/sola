@@ -1,8 +1,8 @@
 use usfm::ArchivedBook;
 
-use crate::painter::{Painter, Style};
 use crate::painter::layout::Section;
 use crate::painter::layout::artefact::{Artefact, ArtefactAnchor, ArtefactPadding};
+use crate::painter::{Painter, Style};
 
 use super::Paint;
 

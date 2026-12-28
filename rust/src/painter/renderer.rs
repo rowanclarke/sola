@@ -1,9 +1,4 @@
-use std::{
-    collections::HashMap,
-    ffi::c_char,
-    slice::from_raw_parts,
-    str::from_utf8_unchecked,
-};
+use std::{collections::HashMap, ffi::c_char, slice::from_raw_parts, str::from_utf8_unchecked};
 
 use rkyv::{api::low::deserialize, rancor::Error};
 use skia_safe::{
@@ -14,8 +9,8 @@ use skia_safe::{
     },
 };
 
-use super::{Style, Text, layout::ArchivedPage};
 use super::layout::{InlineItem, ItemKind, Section};
+use super::{Style, Text, layout::ArchivedPage};
 
 #[derive(Debug, Clone, Copy)]
 #[repr(C)]
@@ -38,7 +33,6 @@ impl TextStyle {
             ))
         }
     }
-
 }
 
 #[derive(Debug, Clone)]
@@ -204,7 +198,10 @@ pub fn shape_segments(
 
         let current_ws = ch.is_whitespace();
         let next_ws = if next < text.len() {
-            text[next..].chars().next().map_or(false, |c| c.is_whitespace())
+            text[next..]
+                .chars()
+                .next()
+                .map_or(false, |c| c.is_whitespace())
         } else {
             current_ws
         };

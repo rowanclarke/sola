@@ -6,6 +6,7 @@ import 'package:sola/core/models/index.dart';
 import 'package:sola/core/models/model_info.dart';
 import 'package:sola/core/models/search_info.dart';
 import 'package:sola/core/models/search_result.dart';
+import 'package:sola/domain/rendering/rendered_translation.dart';
 import 'package:sola/domain/services/file_service.dart';
 import 'package:sola/domain/services/model_service.dart';
 import 'package:sola/domain/services/search_isolate.dart';
@@ -17,6 +18,8 @@ import 'package:sola/domain/services/search_isolate.dart';
 /// it can run on every keystroke. [search] is the semantic fallback, which
 /// loads an embedding model and runs off-isolate.
 class SearchRepository {
+  static const bool enableSemanticSearch = false;
+
   final FileService _fileService;
   final ModelService _modelService;
 
@@ -34,26 +37,26 @@ class SearchRepository {
   Future<void> init({
     required ModelInfo model,
     required SearchInfo searchInfo,
-    required String translationId,
-    required List<String> bookIds,
-    required double width,
-    required double height,
+    required RenderedTranslation renderedTranslation,
   }) async {
-    debugPrint('[SearchRepo] Initializing search...');
+    debugPrint(
+      '[SearchRepo] Initializing search for '
+      '${renderedTranslation.translationId}/${renderedTranslation.config.cacheKey}...',
+    );
 
     // Reference search comes straight out of the rendered output, so bring it
     // up first — it is ready while the model is still downloading.
-    final indicesBytesList = <Uint8List>[];
-    for (final bookId in bookIds) {
-      final dir = 'rendered/$translationId/$bookId-${width.toInt()}-${height.toInt()}';
-      try {
-        indicesBytesList.add(await _fileService.readBytes('$dir/indices'));
-      } catch (e) {
-        debugPrint('[SearchRepo] Skipping indices for $bookId: $e');
-      }
-    }
+    final indicesBytesList = _indices(renderedTranslation);
+    _references?.dispose();
     _references = rust.ReferenceIndex.build(indicesBytesList);
     debugPrint('[SearchRepo] Reference index ready (${indicesBytesList.length} books)');
+
+    if (!enableSemanticSearch) {
+      debugPrint('[SearchRepo] Semantic search disabled');
+      _isolate?.dispose();
+      _isolate = null;
+      return;
+    }
 
     await _modelService.ensureAvailable(model);
 
@@ -78,6 +81,10 @@ class SearchRepository {
     );
     debugPrint('[SearchRepo] Search ready');
   }
+
+  List<Uint8List> _indices(RenderedTranslation renderedTranslation) => [
+    for (final book in renderedTranslation.books) book.indicesBytes,
+  ];
 
   /// Reference matches for [query], best first, or empty when it names no book.
   List<Index> lookupReference(String query, {int limit = 5}) {

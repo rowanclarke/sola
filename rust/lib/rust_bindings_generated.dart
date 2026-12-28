@@ -913,6 +913,14 @@ final class Rectangle extends ffi.Struct {
   external double height;
 }
 
+final class Vec2 extends ffi.Struct {
+  @ffi.Float()
+  external double x;
+
+  @ffi.Float()
+  external double y;
+}
+
 final class Text extends ffi.Struct {
   external ffi.Pointer<ffi.Char> text;
 
@@ -931,11 +939,19 @@ final class Dimensions extends ffi.Struct {
   @ffi.Float()
   external double height;
 
+  external Vec2 padding;
+
   @ffi.Float()
   external double header_height;
 
   @ffi.Float()
   external double drop_cap_padding;
+
+  @ffi.Uint32()
+  external int columns;
+
+  @ffi.Float()
+  external double gutter;
 }
 
 /// One reference-search hit. `book` and `header` point into the RefIndex that

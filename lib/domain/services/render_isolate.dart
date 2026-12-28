@@ -1,19 +1,20 @@
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:rust/rust.dart' as rust;
-import 'package:sola/domain/services/renderer_service.dart' show registerDefaultStyles;
+import 'package:sola/domain/rendering/page_render_config.dart';
+import 'package:sola/domain/services/renderer_service.dart'
+    show registerDefaultStyles;
 
 class RenderInput {
   final Uint8List bookBytes;
   final Uint8List fontBytes;
-  final double width;
-  final double height;
+  final PageRenderConfig config;
 
   RenderInput({
     required this.bookBytes,
     required this.fontBytes,
-    required this.width,
-    required this.height,
+    required this.config,
   });
 }
 
@@ -36,9 +37,18 @@ class RenderOutput {
 }
 
 RenderOutput renderInBackground(RenderInput input) {
-  print('[Isolate] Rendering ${input.width.toInt()}x${input.height.toInt()}');
+  print(
+    '[Isolate] Rendering ${input.config.pageSize.width.toInt()}x'
+    '${input.config.pageSize.height.toInt()} '
+    'with padding ${input.config.padding.dx.toInt()}x'
+    '${input.config.padding.dy.toInt()} in ${input.config.columns} column(s)',
+  );
   final renderer = rust.getRenderer();
-  rust.registerFontFamily(renderer, 'AveriaSerifLibre', input.fontBytes);
+  rust.registerFontFamily(
+    renderer,
+    input.config.style.fontFamily,
+    input.fontBytes,
+  );
   registerDefaultStyles(renderer);
 
   final book = rust.getArchivedBook(input.bookBytes);
@@ -47,10 +57,14 @@ RenderOutput renderInBackground(RenderInput input) {
     renderer,
     book,
     rust.Dimensions(
-      input.width,
-      input.height,
-      headerHeight: input.height / 5,
-      dropCapPadding: 20,
+      input.config.pageSize.width,
+      input.config.pageSize.height,
+      paddingX: input.config.padding.dx,
+      paddingY: input.config.padding.dy,
+      headerHeight: input.config.headerHeight,
+      dropCapPadding: input.config.dropCapPadding,
+      columns: input.config.columns,
+      gutter: input.config.gutter,
     ),
   );
   print('[Isolate] Serializing pages/indices/verses...');
@@ -67,28 +81,22 @@ RenderOutput renderInBackground(RenderInput input) {
   return output;
 }
 
-class SerializeInput {
-  final Map<String, String> usfmFiles;
+class SerializeBookOutput {
+  final String id;
+  final Uint8List bytes;
 
-  SerializeInput({required this.usfmFiles});
+  SerializeBookOutput({required this.id, required this.bytes});
 }
 
-class SerializeOutput {
-  final Map<String, Uint8List> serializedBooks;
-
-  SerializeOutput({required this.serializedBooks});
-}
-
-SerializeOutput serializeInBackground(SerializeInput input) {
-  print('[Isolate] Serializing ${input.usfmFiles.length} USFM files...');
-  final result = <String, Uint8List>{};
-  for (final entry in input.usfmFiles.entries) {
-    final bytes = rust.serializeUsfm(entry.value);
+void serializeBookInBackground(List<Object?> input) {
+  final sendPort = input[0] as SendPort;
+  final usfm = input[1] as String;
+  try {
+    final bytes = rust.serializeUsfm(usfm);
     final book = rust.getArchivedBook(bytes);
     final id = rust.getBookIdentifier(book);
-    result[id] = bytes;
-    print('[Isolate] Serialized: $id');
+    sendPort.send(['ok', id, bytes]);
+  } catch (e, stack) {
+    sendPort.send(['error', e.toString(), stack.toString()]);
   }
-  print('[Isolate] Serialization complete: ${result.length} books');
-  return SerializeOutput(serializedBooks: result);
 }

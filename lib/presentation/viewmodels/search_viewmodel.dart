@@ -6,26 +6,25 @@ import 'package:sola/core/models/search_info.dart';
 import 'package:sola/core/models/search_result.dart';
 import 'package:sola/data/repositories/search_repository.dart';
 import 'package:sola/data/repositories/session_repository.dart';
+import 'package:sola/domain/rendering/rendered_translation.dart';
 
 class SearchViewModel extends ChangeNotifier {
   final SearchRepository _searchRepository;
   final SessionRepository _sessionRepository;
 
-  double dragOffset = 0.0;
   List<SearchResult> _results = [];
   String? _error;
   bool _isModelLoading = false;
   bool _isModelReady = false;
   String? _loadedTranslationId;
+  String? _loadedRenderKey;
 
   // Debounced search state
   Timer? _debounceTimer;
   bool _isSearching = false;
   int _queryVersion = 0;
+  int _loadVersion = 0;
 
-  static const double startDescent = -50.0;
-  static const double triggerThreshold = 125.0;
-  static const double maxDescent = 150.0;
   static const _debounceDuration = Duration(milliseconds: 400);
 
   /// How many rows the results panel shows.
@@ -43,31 +42,38 @@ class SearchViewModel extends ChangeNotifier {
   bool get isModelReady => _isModelReady;
   bool get isSearching => _isSearching;
 
-  void handleDragUpdate(double deltaY) {
-    dragOffset = (dragOffset + deltaY).clamp(0, maxDescent);
+  void invalidate() {
+    _debounceTimer?.cancel();
+    _queryVersion++;
+    _loadVersion++;
+    _searchRepository.dispose();
+    _results = [];
+    _error = null;
+    _isModelLoading = false;
+    _isModelReady = false;
+    _isSearching = false;
+    _loadedTranslationId = null;
+    _loadedRenderKey = null;
     notifyListeners();
-  }
-
-  bool handleDragEnd() {
-    final triggered = dragOffset >= triggerThreshold;
-    dragOffset = 0;
-    notifyListeners();
-    return triggered;
   }
 
   Future<void> initSearch({
-    required List<String> bookIds,
-    required double width,
-    required double height,
+    required RenderedTranslation renderedTranslation,
   }) async {
     if (_isModelLoading) return;
 
     final currentTranslationId =
         _sessionRepository.currentSession.currentTranslationId;
+    final renderKey = renderedTranslation.config.cacheKey;
+    final loadVersion = _loadVersion;
 
-    // Skip if already loaded for this exact translation
-    if (_isModelReady && _loadedTranslationId == currentTranslationId) {
-      debugPrint('[SearchVM] Search already loaded for $currentTranslationId');
+    // Skip if already loaded for this exact rendered translation.
+    if (_isModelReady &&
+        _loadedTranslationId == currentTranslationId &&
+        _loadedRenderKey == renderKey) {
+      debugPrint(
+        '[SearchVM] Search already loaded for $currentTranslationId/$renderKey',
+      );
       return;
     }
 
@@ -90,21 +96,24 @@ class SearchViewModel extends ChangeNotifier {
       await _searchRepository.init(
         model: ModelInfo.defaultModel,
         searchInfo: SearchInfo.defaultSearch,
-        translationId: currentTranslationId!,
-        bookIds: bookIds,
-        width: width,
-        height: height,
+        renderedTranslation: renderedTranslation,
       );
+      if (loadVersion != _loadVersion) return;
       _isModelReady = true;
       _loadedTranslationId = currentTranslationId;
+      _loadedRenderKey = renderKey;
       debugPrint('[SearchVM] Search ready for $currentTranslationId');
     } catch (e) {
+      if (loadVersion != _loadVersion) return;
       debugPrint('[SearchVM] Search init error: $e');
       _error = 'Failed to initialize search: $e';
       _loadedTranslationId = null;
+      _loadedRenderKey = null;
     } finally {
-      _isModelLoading = false;
-      notifyListeners();
+      if (loadVersion == _loadVersion) {
+        _isModelLoading = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -135,6 +144,13 @@ class SearchViewModel extends ChangeNotifier {
       _results = [
         for (final index in matches) SearchResult(index: index, distance: 0),
       ];
+      _isSearching = false;
+      notifyListeners();
+      return;
+    }
+
+    if (!SearchRepository.enableSemanticSearch) {
+      _results = [];
       _isSearching = false;
       notifyListeners();
       return;

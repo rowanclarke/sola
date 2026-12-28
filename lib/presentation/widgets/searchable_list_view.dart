@@ -1,10 +1,5 @@
 import 'package:flutter/material.dart';
 
-const _ink = Color(0xFF18181b);
-const _mid = Color(0xFF71717a);
-const _fill = Color(0xFFF4F4F5);
-const _line = Color(0xFFE4E4E7);
-
 /// A search field + scrollable list, designed to be placed inside an
 /// [Expanded] widget.  The generic [T] represents the item type — the
 /// widget itself is model-agnostic, so any view-model that exposes a
@@ -27,6 +22,7 @@ class SearchableListView<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Column(
       children: [
         Padding(
@@ -36,11 +32,22 @@ class SearchableListView<T> extends StatelessWidget {
             onChanged: onSearchChanged,
             decoration: InputDecoration(
               hintText: searchHint,
-              hintStyle: const TextStyle(color: _mid, fontSize: 14),
-              prefixIcon: const Icon(Icons.search, size: 18, color: _mid),
+              hintStyle: TextStyle(
+                color: scheme.onSurfaceVariant,
+                fontSize: 14,
+              ),
+              prefixIcon: Icon(
+                Icons.search,
+                size: 18,
+                color: scheme.onSurfaceVariant,
+              ),
               suffixIcon: searchController.text.isNotEmpty
                   ? IconButton(
-                      icon: const Icon(Icons.close, size: 16, color: _mid),
+                      icon: Icon(
+                        Icons.close,
+                        size: 16,
+                        color: scheme.onSurfaceVariant,
+                      ),
                       onPressed: () {
                         searchController.clear();
                         onSearchChanged('');
@@ -48,22 +55,22 @@ class SearchableListView<T> extends StatelessWidget {
                     )
                   : null,
               filled: true,
-              fillColor: _fill,
+              fillColor: scheme.surfaceContainerHighest,
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: 12,
                 vertical: 10,
               ),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: _line),
+                borderSide: BorderSide(color: scheme.outlineVariant),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: _line),
+                borderSide: BorderSide(color: scheme.outlineVariant),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: _ink),
+                borderSide: BorderSide(color: scheme.primary),
               ),
             ),
           ),

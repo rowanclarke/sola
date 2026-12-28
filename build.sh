@@ -3,6 +3,9 @@
 CONTAINER="flutter-cargokit"
 
 case "$1" in
+  clear)
+    docker exec -i flutter-cargokit rm -r /root/.local/share/com.example.sola
+    ;;
   reset)
     docker compose down; docker compose up -d
     ;;
@@ -23,7 +26,7 @@ case "$1" in
     docker exec -it "$CONTAINER" adb devices
     ;;
   *)
-    echo "Usage: $0 {gen|run|connect|serve}"
+    echo "Usage: $0 {gen|run|pair|connect|list|reset}"
     exit 1
     ;;
 esac
