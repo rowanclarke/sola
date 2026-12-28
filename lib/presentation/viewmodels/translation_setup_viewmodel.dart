@@ -21,6 +21,9 @@ class TranslationSetupViewModel extends ChangeNotifier {
 
   String? _selectedLanguageCode;
   LanguageInfo? _selectedLanguageInfo;
+  String? _selectedFilterLanguage;
+  String? _selectedFilterRegion;
+  String? _selectedFilterScript;
   String _detectedLanguageCode = '';
   LanguageInfo? _detectedLanguageInfo;
 
@@ -30,6 +33,10 @@ class TranslationSetupViewModel extends ChangeNotifier {
 
   List<Translation> _filteredTranslations = [];
   List<Translation> _allTranslationsForLanguage = [];
+  List<Translation> _allAvailableTranslations = [];
+  List<LanguageFilterOption> _languageFilterOptions = [];
+  List<DialectFilterOption> _dialectFilterOptions = [];
+  List<ScriptFilterOption> _scriptFilterOptions = [];
   String _translationQuery = '';
   final Map<BibleCollection, FilterTagState> _collectionFilters = {
     BibleCollection.ot: FilterTagState.enabled,
@@ -58,6 +65,45 @@ class TranslationSetupViewModel extends ChangeNotifier {
 
   String? get selectedLanguageCode => _selectedLanguageCode;
   LanguageInfo? get selectedLanguageInfo => _selectedLanguageInfo;
+  String? get selectedFilterLanguage => _selectedFilterLanguage;
+  String? get selectedFilterRegion => _selectedFilterRegion;
+  String? get selectedFilterScript => _selectedFilterScript;
+  List<LanguageFilterOption> get languageFilterOptions =>
+      _languageFilterOptions;
+  List<DialectFilterOption> get dialectFilterOptions => _dialectFilterOptions;
+  List<ScriptFilterOption> get scriptFilterOptions => _scriptFilterOptions;
+  bool get hasDialectOptions =>
+      _dialectFilterOptions.where((option) => option.region != null).length > 1;
+  bool get hasScriptOptions =>
+      _scriptFilterOptions.where((option) => option.script != null).length > 1;
+  String get selectedLanguageLabel {
+    final language = _selectedFilterLanguage;
+    if (language == null) return 'Language';
+    return _languageFilterOptions
+            .where((option) => option.language == language)
+            .firstOrNull
+            ?.label ??
+        language;
+  }
+
+  String get selectedDialectLabel {
+    if (_selectedFilterRegion == null) return 'Any dialect';
+    return _dialectFilterOptions
+            .where((option) => option.region == _selectedFilterRegion)
+            .firstOrNull
+            ?.label ??
+        _selectedFilterRegion!;
+  }
+
+  String get selectedScriptLabel {
+    if (_selectedFilterScript == null) return 'Any script';
+    return _scriptFilterOptions
+            .where((option) => option.script == _selectedFilterScript)
+            .firstOrNull
+            ?.label ??
+        _selectedFilterScript!;
+  }
+
   String get detectedLanguageCode => _detectedLanguageCode;
   LanguageInfo? get detectedLanguageInfo => _detectedLanguageInfo;
   String get languageQuery => _languageQuery;
@@ -131,6 +177,12 @@ class TranslationSetupViewModel extends ChangeNotifier {
   Future<void> selectLanguage(String bcp47) async {
     _selectedLanguageCode = bcp47;
     _selectedLanguageInfo = await _languageRepository.getLanguageInfo(bcp47);
+    final tag = LanguageTag.parse(bcp47);
+    _selectedFilterLanguage = tag.language;
+    _selectedFilterRegion = tag.region;
+    _selectedFilterScript = tag.script;
+    await _refreshLanguageFilterOptions();
+    _applyTranslationFilters();
     notifyListeners();
   }
 
@@ -142,17 +194,18 @@ class TranslationSetupViewModel extends ChangeNotifier {
     if (_selectedLanguageCode == null) return;
 
     _translationQuery = '';
+    _allAvailableTranslations = await _libraryRepository
+        .getAvailableTranslations();
     final tag = LanguageTag.parse(_selectedLanguageCode!);
-    final available = await _libraryRepository.getAvailableTranslations();
-    _allTranslationsForLanguage = available
-        .where((t) => tag.matches(t.languageTag))
-        .toList();
+    _selectedFilterLanguage = tag.language;
+    _selectedFilterRegion = tag.region;
+    _selectedFilterScript = tag.script;
+    await _refreshLanguageFilterOptions();
     if (_allTranslationsForLanguage.isEmpty && tag.region != null) {
-      final baseTag = LanguageTag.parse(tag.language);
+      _selectedFilterRegion = null;
+      _selectedFilterScript = null;
       _selectedLanguageCode = tag.language;
-      _allTranslationsForLanguage = available
-          .where((t) => baseTag.matches(t.languageTag))
-          .toList();
+      await _refreshLanguageFilterOptions();
     }
     _applyTranslationFilters();
     _selectedTranslation = null;
@@ -191,6 +244,45 @@ class TranslationSetupViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> selectFilterLanguage(String language) async {
+    if (_selectedFilterLanguage == language) return;
+    _selectedFilterLanguage = language;
+    _selectedFilterRegion = null;
+    _selectedFilterScript = null;
+    _selectedLanguageCode = language;
+    _selectedLanguageInfo = await _languageRepository.getLanguageInfo(language);
+    await _refreshLanguageFilterOptions();
+    _applyTranslationFilters();
+    await _persistSelectedLanguage();
+    notifyListeners();
+  }
+
+  Future<void> selectFilterRegion(String? region) async {
+    if (_selectedFilterRegion == region) return;
+    _selectedFilterRegion = region;
+    _selectedFilterScript = null;
+    _selectedLanguageCode = _filterCode();
+    _selectedLanguageInfo = await _languageRepository.getLanguageInfo(
+      _selectedLanguageCode!,
+    );
+    await _refreshLanguageFilterOptions();
+    _applyTranslationFilters();
+    await _persistSelectedLanguage();
+    notifyListeners();
+  }
+
+  Future<void> selectFilterScript(String? script) async {
+    if (_selectedFilterScript == script) return;
+    _selectedFilterScript = script;
+    _selectedLanguageCode = _filterCode();
+    _selectedLanguageInfo = await _languageRepository.getLanguageInfo(
+      _selectedLanguageCode!,
+    );
+    await _refreshLanguageFilterOptions();
+    _applyTranslationFilters();
+    notifyListeners();
+  }
+
   void cycleCollectionFilter(BibleCollection collection) {
     _collectionFilters[collection] = switch (_collectionFilters[collection]!) {
       FilterTagState.enabled => FilterTagState.disabled,
@@ -203,7 +295,22 @@ class TranslationSetupViewModel extends ChangeNotifier {
 
   void _applyTranslationFilters() {
     final q = _translationQuery.toLowerCase();
-    _filteredTranslations = _allTranslationsForLanguage.where((t) {
+    final language = _selectedFilterLanguage;
+    final source = _allAvailableTranslations.isEmpty
+        ? _allTranslationsForLanguage
+        : _allAvailableTranslations;
+    _filteredTranslations = source.where((t) {
+      final tag = t.languageTag;
+      if (language != null && tag.language != language) return false;
+      if (_selectedFilterRegion != null &&
+          tag.region != _selectedFilterRegion) {
+        return false;
+      }
+      if (_selectedFilterScript != null &&
+          tag.script != _selectedFilterScript) {
+        return false;
+      }
+
       final matchesSearch =
           q.isEmpty ||
           t.title.toLowerCase().contains(q) ||
@@ -216,6 +323,51 @@ class TranslationSetupViewModel extends ChangeNotifier {
       }
       return true;
     }).toList();
+  }
+
+  Future<void> _refreshLanguageFilterOptions() async {
+    _languageFilterOptions = await _languageRepository
+        .getLanguageFilterOptions();
+    final language = _selectedFilterLanguage;
+    if (language == null) return;
+
+    _allTranslationsForLanguage = _allAvailableTranslations
+        .where((translation) => translation.languageTag.language == language)
+        .toList();
+    _dialectFilterOptions = await _languageRepository.getDialectFilterOptions(
+      language,
+    );
+    if (!_dialectFilterOptions.any(
+      (option) => option.region == _selectedFilterRegion,
+    )) {
+      _selectedFilterRegion = null;
+    }
+
+    _scriptFilterOptions = await _languageRepository.getScriptFilterOptions(
+      language,
+      region: _selectedFilterRegion,
+    );
+    if (!_scriptFilterOptions.any(
+      (option) => option.script == _selectedFilterScript,
+    )) {
+      _selectedFilterScript = null;
+    }
+  }
+
+  String _filterCode() {
+    final language = _selectedFilterLanguage!;
+    if (_selectedFilterRegion != null) {
+      return '$language-${_selectedFilterRegion!}';
+    }
+    return language;
+  }
+
+  Future<void> _persistSelectedLanguage() async {
+    final code = _selectedLanguageCode;
+    if (code != null &&
+        _sessionRepository.currentSession.currentLanguageCode != code) {
+      await _sessionRepository.setCurrentLanguage(code);
+    }
   }
 
   bool _matchesCollectionFilter(

@@ -7,6 +7,7 @@ import '../viewmodels/reader_viewmodel.dart';
 import '../viewmodels/search_viewmodel.dart';
 import '../viewmodels/translation_setup_viewmodel.dart';
 import '../viewmodels/translations_viewmodel.dart';
+import '../widgets/language_filter_sheet.dart';
 import '../widgets/selectable_list_row.dart';
 import 'settings_screen.dart' show SettingsHeader;
 
@@ -186,7 +187,6 @@ class _TranslationScreenState extends State<TranslationScreen> {
   }
 
   Widget _filterTags(TranslationSetupViewModel setup) {
-    final language = setup.selectedLanguageInfo;
     final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
@@ -197,14 +197,38 @@ class _TranslationScreenState extends State<TranslationScreen> {
         children: [
           Icon(Icons.filter_list, size: 18, color: scheme.onSurfaceVariant),
           _filterTag(
-            label:
-                language?.description ??
-                setup.selectedLanguageCode ??
-                'Language',
+            label: setup.selectedLanguageLabel,
             state: FilterTagState.enabled,
             trailing: Icons.arrow_drop_down,
-            onTap: () => context.goToLanguage(),
+            onTap: () => _showLanguageFilterSheet(
+              setup,
+              LanguageFilterSheetMode.language,
+            ),
           ),
+          if (setup.hasDialectOptions)
+            _filterTag(
+              label: setup.selectedDialectLabel,
+              state: setup.selectedFilterRegion == null
+                  ? FilterTagState.disabled
+                  : FilterTagState.enabled,
+              trailing: Icons.arrow_drop_down,
+              onTap: () => _showLanguageFilterSheet(
+                setup,
+                LanguageFilterSheetMode.dialect,
+              ),
+            ),
+          if (setup.hasScriptOptions)
+            _filterTag(
+              label: setup.selectedScriptLabel,
+              state: setup.selectedFilterScript == null
+                  ? FilterTagState.disabled
+                  : FilterTagState.enabled,
+              trailing: Icons.arrow_drop_down,
+              onTap: () => _showLanguageFilterSheet(
+                setup,
+                LanguageFilterSheetMode.script,
+              ),
+            ),
           _filterTag(
             label: 'OT',
             state: setup.collectionFilters[BibleCollection.ot]!,
@@ -221,6 +245,28 @@ class _TranslationScreenState extends State<TranslationScreen> {
             onTap: () => setup.cycleCollectionFilter(BibleCollection.dc),
           ),
         ],
+      ),
+    );
+  }
+
+  Future<void> _showLanguageFilterSheet(
+    TranslationSetupViewModel setup,
+    LanguageFilterSheetMode mode,
+  ) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      constraints: BoxConstraints(
+        minWidth: MediaQuery.sizeOf(context).width,
+        maxWidth: MediaQuery.sizeOf(context).width,
+      ),
+      builder: (_) => ChangeNotifierProvider.value(
+        value: setup,
+        child: Consumer<TranslationSetupViewModel>(
+          builder: (context, setup, _) =>
+              LanguageFilterSheet(setup: setup, initialMode: mode),
+        ),
       ),
     );
   }
