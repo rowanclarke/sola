@@ -7,10 +7,6 @@ import '../viewmodels/translation_setup_viewmodel.dart';
 import '../widgets/searchable_list_view.dart';
 import '../widgets/selectable_list_row.dart';
 
-const _ink = Color(0xFF18181b);
-const _mid = Color(0xFF71717a);
-const _bg = Color(0xFFFAFAFA);
-
 class LanguageScreen extends StatefulWidget {
   const LanguageScreen({super.key});
 
@@ -37,8 +33,9 @@ class _LanguageScreenState extends State<LanguageScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: _bg,
+      backgroundColor: scheme.surface,
       body: SafeArea(
         child: Consumer<TranslationSetupViewModel>(
           builder: (context, vm, _) {
@@ -66,10 +63,10 @@ class _LanguageScreenState extends State<LanguageScreen> {
                             ? '${lang.dialectName} · ${lang.translationCount} translations'
                             : '${lang.description} · ${lang.translationCount} translations',
                         isSelected: isSelected,
-                        trailing: const Icon(
+                        trailing: Icon(
                           Icons.chevron_right,
                           size: 20,
-                          color: _mid,
+                          color: scheme.onSurfaceVariant,
                         ),
                         onTap: () async {
                           await vm.selectLanguage(lang.languageCode);
@@ -89,12 +86,13 @@ class _LanguageScreenState extends State<LanguageScreen> {
   }
 
   Widget _buildBackBar(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Align(
       alignment: Alignment.centerLeft,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(4, 4, 0, 0),
         child: IconButton(
-          icon: const Icon(Icons.arrow_back, size: 20, color: _ink),
+          icon: Icon(Icons.arrow_back, size: 20, color: scheme.onSurface),
           onPressed: () => context.goBack(),
         ),
       ),
@@ -102,8 +100,9 @@ class _LanguageScreenState extends State<LanguageScreen> {
   }
 
   Widget _buildHeader() {
-    return const Padding(
-      padding: EdgeInsets.fromLTRB(20, 0, 20, 14),
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -112,14 +111,14 @@ class _LanguageScreenState extends State<LanguageScreen> {
             style: TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.w700,
-              color: _ink,
+              color: scheme.onSurface,
               letterSpacing: -0.5,
             ),
           ),
-          SizedBox(height: 4),
+          const SizedBox(height: 4),
           Text(
             'You can change this later in Settings.',
-            style: TextStyle(fontSize: 14, color: _mid),
+            style: TextStyle(fontSize: 14, color: scheme.onSurfaceVariant),
           ),
         ],
       ),
@@ -127,18 +126,19 @@ class _LanguageScreenState extends State<LanguageScreen> {
   }
 
   Widget _buildLanguageBadge(String bcp47) {
+    final scheme = Theme.of(context).colorScheme;
     return Container(
       width: 36,
       height: 36,
       decoration: BoxDecoration(
-        color: _ink,
+        color: scheme.primary,
         borderRadius: BorderRadius.circular(8),
       ),
       alignment: Alignment.center,
       child: Text(
         bcp47.toUpperCase(),
-        style: const TextStyle(
-          color: Colors.white,
+        style: TextStyle(
+          color: scheme.onPrimary,
           fontSize: 12,
           fontWeight: FontWeight.w700,
         ),

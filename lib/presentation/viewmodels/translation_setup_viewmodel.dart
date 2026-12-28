@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -11,6 +10,8 @@ import 'package:sola/data/repositories/library_repository.dart';
 import 'package:sola/data/repositories/session_repository.dart';
 
 enum DownloadState { idle, downloading, serializing, ready }
+
+enum FilterTagState { enabled, disabled, exclusive }
 
 class TranslationSetupViewModel extends ChangeNotifier {
   final LanguageRepository _languageRepository;
@@ -30,6 +31,11 @@ class TranslationSetupViewModel extends ChangeNotifier {
   List<Translation> _filteredTranslations = [];
   List<Translation> _allTranslationsForLanguage = [];
   String _translationQuery = '';
+  final Map<BibleCollection, FilterTagState> _collectionFilters = {
+    BibleCollection.ot: FilterTagState.enabled,
+    BibleCollection.nt: FilterTagState.enabled,
+    BibleCollection.dc: FilterTagState.exclusive,
+  };
   Translation? _selectedTranslation;
   final Map<String, DownloadState> _downloadStates = {};
   final Map<String, double> _downloadProgress = {};
@@ -58,6 +64,8 @@ class TranslationSetupViewModel extends ChangeNotifier {
   List<LanguageInfo> get filteredLanguages => _filteredLanguages;
   List<Translation> get filteredTranslations => _filteredTranslations;
   String get translationQuery => _translationQuery;
+  Map<BibleCollection, FilterTagState> get collectionFilters =>
+      _collectionFilters;
   Translation? get selectedTranslation => _selectedTranslation;
   bool get isLoading => _isLoading;
 
@@ -129,7 +137,8 @@ class TranslationSetupViewModel extends ChangeNotifier {
   Future<void> goToTranslationStep() async {
     _selectedLanguageCode ??=
         _sessionRepository.currentSession.currentLanguageCode;
-    _selectedLanguageCode ??= PlatformDispatcher.instance.locale.toLanguageTag();
+    _selectedLanguageCode ??= PlatformDispatcher.instance.locale
+        .toLanguageTag();
     if (_selectedLanguageCode == null) return;
 
     _translationQuery = '';
@@ -145,7 +154,7 @@ class TranslationSetupViewModel extends ChangeNotifier {
           .where((t) => baseTag.matches(t.languageTag))
           .toList();
     }
-    _filteredTranslations = _allTranslationsForLanguage;
+    _applyTranslationFilters();
     _selectedTranslation = null;
 
     // Disk is the durable state: complete serialization is ready; anything
@@ -178,17 +187,48 @@ class TranslationSetupViewModel extends ChangeNotifier {
 
   void searchTranslations(String query) {
     _translationQuery = query;
-    if (query.isEmpty) {
-      _filteredTranslations = _allTranslationsForLanguage;
-    } else {
-      final q = query.toLowerCase();
-      _filteredTranslations = _allTranslationsForLanguage.where((t) {
-        return t.title.toLowerCase().contains(q) ||
-            t.id.toLowerCase().contains(q) ||
-            t.description.toLowerCase().contains(q);
-      }).toList();
-    }
+    _applyTranslationFilters();
     notifyListeners();
+  }
+
+  void cycleCollectionFilter(BibleCollection collection) {
+    _collectionFilters[collection] = switch (_collectionFilters[collection]!) {
+      FilterTagState.enabled => FilterTagState.disabled,
+      FilterTagState.disabled => FilterTagState.exclusive,
+      FilterTagState.exclusive => FilterTagState.enabled,
+    };
+    _applyTranslationFilters();
+    notifyListeners();
+  }
+
+  void _applyTranslationFilters() {
+    final q = _translationQuery.toLowerCase();
+    _filteredTranslations = _allTranslationsForLanguage.where((t) {
+      final matchesSearch =
+          q.isEmpty ||
+          t.title.toLowerCase().contains(q) ||
+          t.id.toLowerCase().contains(q) ||
+          t.description.toLowerCase().contains(q);
+      if (!matchesSearch) return false;
+
+      for (final entry in _collectionFilters.entries) {
+        if (!_matchesCollectionFilter(t, entry.key, entry.value)) return false;
+      }
+      return true;
+    }).toList();
+  }
+
+  bool _matchesCollectionFilter(
+    Translation translation,
+    BibleCollection collection,
+    FilterTagState state,
+  ) {
+    final availability = translation.collectionAvailability(collection);
+    return switch (state) {
+      FilterTagState.enabled => availability == CollectionAvailability.complete,
+      FilterTagState.disabled => true,
+      FilterTagState.exclusive => availability == CollectionAvailability.none,
+    };
   }
 
   Future<void> selectTranslation(Translation translation) async {
@@ -211,7 +251,9 @@ class TranslationSetupViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      if (!await _bibleRepository.hasPendingDownloadedTranslation(translation.id)) {
+      if (!await _bibleRepository.hasPendingDownloadedTranslation(
+        translation.id,
+      )) {
         await _libraryRepository.downloadTranslation(
           translation.id,
           cancelToken: _cancelToken,
@@ -247,7 +289,9 @@ class TranslationSetupViewModel extends ChangeNotifier {
       return true;
     } on DioException catch (e) {
       if (e.type == DioExceptionType.cancel) {
-        debugPrint('[TranslationSetupVM] Download cancelled: ${translation.id}');
+        debugPrint(
+          '[TranslationSetupVM] Download cancelled: ${translation.id}',
+        );
       } else {
         debugPrint('[TranslationSetupVM] Download error: $e');
       }
@@ -258,7 +302,9 @@ class TranslationSetupViewModel extends ChangeNotifier {
       _cancelSerialization = null;
     } on SerializationCancelled {
       _libraryRepository.invalidateCache();
-      debugPrint('[TranslationSetupVM] Serialization cancelled: ${translation.id}');
+      debugPrint(
+        '[TranslationSetupVM] Serialization cancelled: ${translation.id}',
+      );
       _downloadStates[translation.id] = DownloadState.idle;
       _downloadProgress.remove(translation.id);
       _downloadingId = null;

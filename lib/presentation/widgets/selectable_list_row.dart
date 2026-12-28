@@ -1,10 +1,5 @@
 import 'package:flutter/material.dart';
 
-const _ink = Color(0xFF18181b);
-const _mid = Color(0xFF71717a);
-const _fill = Color(0xFFF4F4F5);
-const _line = Color(0xFFE4E4E7);
-
 class SelectableRow extends StatelessWidget {
   final Widget leading;
   final String title;
@@ -23,6 +18,7 @@ class SelectableRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Row(
       children: [
         leading,
@@ -33,10 +29,10 @@ class SelectableRow extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w500,
-                  color: _ink,
+                  color: scheme.onSurface,
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -44,7 +40,7 @@ class SelectableRow extends StatelessWidget {
               const SizedBox(height: 1),
               Text(
                 subtitle,
-                style: const TextStyle(fontSize: 12, color: _mid),
+                style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -52,22 +48,23 @@ class SelectableRow extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        trailing ?? _defaultTrailing(),
+        trailing ?? _defaultTrailing(context),
       ],
     );
   }
 
-  Widget _defaultTrailing() {
+  Widget _defaultTrailing(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     const size = 22.0;
     if (isSelected) {
       return Container(
         width: size,
         height: size,
-        decoration: const BoxDecoration(
-          color: _ink,
+        decoration: BoxDecoration(
+          color: scheme.primary,
           shape: BoxShape.circle,
         ),
-        child: const Icon(Icons.check, color: Colors.white, size: 12),
+        child: Icon(Icons.check, color: scheme.onPrimary, size: 12),
       );
     }
     return Container(
@@ -75,7 +72,7 @@ class SelectableRow extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        border: Border.all(color: _line, width: 1.5),
+        border: Border.all(color: scheme.outlineVariant, width: 1.5),
       ),
     );
   }
@@ -104,7 +101,8 @@ class SelectableListRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final value = progress?.clamp(0.0, 1.0).toDouble();
-    final progressColor = Theme.of(context).colorScheme.primary.withAlpha(31);
+    final scheme = Theme.of(context).colorScheme;
+    final progressColor = scheme.primary.withAlpha(31);
     return InkWell(
       onTap: onTap,
       child: Stack(
@@ -120,9 +118,11 @@ class SelectableListRow extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
             decoration: BoxDecoration(
-              color: isSelected ? _fill : Colors.transparent,
-              border: const Border(
-                bottom: BorderSide(color: _line, width: 0.5),
+              color: isSelected
+                  ? scheme.surfaceContainerHighest
+                  : Colors.transparent,
+              border: Border(
+                bottom: BorderSide(color: scheme.outlineVariant, width: 0.5),
               ),
             ),
             child: SelectableRow(
