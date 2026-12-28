@@ -3,6 +3,9 @@
 CONTAINER="flutter-cargokit"
 
 case "$1" in
+  clear)
+    docker exec -i flutter-cargokit rm -r /root/.local/share/com.example.sola
+    ;;
   reset)
     docker compose down; docker compose up -d
     ;;
