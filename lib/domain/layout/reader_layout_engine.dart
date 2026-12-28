@@ -6,7 +6,8 @@ import 'package:sola/domain/layout/reader_viewport.dart';
 import 'package:sola/domain/rendering/page_render_config.dart';
 
 class ReaderLayoutEngine {
-  static const double padFraction = 0.04;
+  static const double imagePadFraction = 0.04;
+  static const double renderPadFraction = 0.04;
   static const double minScale = 0.9;
   static const double hysteresis = 0.02;
   static const double columnGutter = 16;
@@ -25,12 +26,18 @@ class ReaderLayoutEngine {
     ReaderLayoutMode? currentMode,
     ReaderRenderStyle style = ReaderRenderStyle.defaultStyle,
   }) {
-    final renderPadding = _renderPadding(viewport);
-    final reference = _referenceDimensions(viewport, renderPadding);
-    final contentPadding = _paddingFor(viewport.contentSize);
+    final referenceBounds = _safeDisplaySize(viewport);
+    final referenceImagePadding = _paddingFor(
+      referenceBounds,
+      imagePadFraction,
+    );
+    final referenceImageSize = _inset(referenceBounds, referenceImagePadding);
+    final renderPadding = _paddingFor(referenceImageSize, renderPadFraction);
+    final reference = _ReferenceDimensions(referenceImageSize);
+    final imagePadding = _paddingFor(viewport.contentSize, imagePadFraction);
     final available = Size(
-      math.max(1, viewport.contentSize.width - 2 * contentPadding.dx),
-      math.max(1, viewport.contentSize.height - 2 * contentPadding.dy),
+      math.max(1, viewport.contentSize.width - 2 * imagePadding.dx),
+      math.max(1, viewport.contentSize.height - 2 * imagePadding.dy),
     );
     final fit = _chooseFit(reference, available, currentMode);
     final scale = math.min(1.0, fit.scale);
@@ -49,6 +56,7 @@ class ReaderLayoutEngine {
     return ReaderLayout(
       mode: fit.mode,
       visiblePageCount: visiblePageCount,
+      imagePadding: imagePadding,
       displaySize: displaySize,
       pageSize: pageSize,
       renderConfig: PageRenderConfig(
@@ -64,30 +72,22 @@ class ReaderLayoutEngine {
     );
   }
 
-  Offset _renderPadding(ReaderViewport viewport) {
+  Size _safeDisplaySize(ReaderViewport viewport) {
     final screen = viewport.orientedDisplaySize;
     final availableWidth = screen.width - viewport.safePadding.horizontal;
     final availableHeight = screen.height - viewport.safePadding.vertical;
-    return _paddingFor(Size(availableWidth, availableHeight));
+    return Size(math.max(1, availableWidth), math.max(1, availableHeight));
   }
 
-  _ReferenceDimensions _referenceDimensions(
-    ReaderViewport viewport,
-    Offset padding,
-  ) {
-    final screen = viewport.orientedDisplaySize;
-    final availableWidth = screen.width - viewport.safePadding.horizontal;
-    final availableHeight = screen.height - viewport.safePadding.vertical;
-    return _ReferenceDimensions(
-      Size(
-        math.max(1, availableWidth - 2 * padding.dx),
-        math.max(1, availableHeight - 2 * padding.dy),
-      ),
+  Size _inset(Size size, Offset padding) {
+    return Size(
+      math.max(1, size.width - 2 * padding.dx),
+      math.max(1, size.height - 2 * padding.dy),
     );
   }
 
-  Offset _paddingFor(Size size) {
-    final pad = padFraction * math.min(size.width, size.height);
+  Offset _paddingFor(Size size, double fraction) {
+    final pad = fraction * math.min(size.width, size.height);
     return Offset(pad, pad);
   }
 

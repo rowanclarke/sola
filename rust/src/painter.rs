@@ -492,7 +492,7 @@ impl Painter {
 
         let footer_config = ContainerConfig {
             max_lines: usize::MAX,
-            available_width: self.dim.width,
+            available_width: self.dim.content_width(),
             direction: StackDirection::BottomUp,
             line_height: footer_line_height,
             alignment: Alignment::Left,

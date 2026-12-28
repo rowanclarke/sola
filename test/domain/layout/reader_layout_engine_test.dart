@@ -29,7 +29,9 @@ void main() {
     expect(layout.mode, ReaderLayoutMode.onePage);
     expect(layout.visiblePageCount, 1);
     expect(layout.renderConfig.columns, 2);
+    expect(layout.imagePadding, const Offset(28, 28));
     expect(layout.pageSize, layout.displaySize);
+    expect(layout.pageSize, const Size(644, 944));
   });
 
   test('tall viewport chooses half-page layout', () {
@@ -44,8 +46,10 @@ void main() {
   test('render config includes reader padding', () {
     final layout = engine.choose(viewport: viewport(const Size(1000, 500)));
 
-    expect(layout.renderConfig.padding.dx, 20);
-    expect(layout.renderConfig.padding.dy, 20);
+    expect(layout.imagePadding, const Offset(20, 20));
+    expect(layout.renderConfig.padding.dx, closeTo(18.4, 0.0001));
+    expect(layout.renderConfig.padding.dy, closeTo(18.4, 0.0001));
+    expect(layout.pageSize, const Size(480, 460));
   });
 
   test('two-page mode requests the same page render as one-page mode', () {

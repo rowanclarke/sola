@@ -258,29 +258,29 @@ class _ReaderScreenState extends State<ReaderScreen> {
     BookPages book,
     ReaderViewModel readerVm,
   ) {
-    final padding = EdgeInsets.symmetric(
-      horizontal: layout.renderConfig.padding.dx * layout.scale,
-      vertical: layout.renderConfig.padding.dy * layout.scale,
-    );
-    if (layout.mode == ReaderLayoutMode.twoPage) {
-      return TwoPageReader(
-        pageViewKey: _pageViewKey,
-        controller: _pageController,
-        book: book,
-        pageSize: layout.pageSize,
-        pageScale: layout.scale,
-        pagePadding: padding,
-        onPageChanged: readerVm.setPage,
-      );
-    }
-    return SinglePageReader(
-      pageViewKey: _pageViewKey,
-      controller: _pageController,
-      book: book,
-      pageSize: layout.pageSize,
-      pageScale: layout.scale,
-      pagePadding: padding,
-      onPageChanged: readerVm.setPage,
+    final child = layout.mode == ReaderLayoutMode.twoPage
+        ? TwoPageReader(
+            pageViewKey: _pageViewKey,
+            controller: _pageController,
+            book: book,
+            pageSize: layout.pageSize,
+            pageScale: layout.scale,
+            onPageChanged: readerVm.setPage,
+          )
+        : SinglePageReader(
+            pageViewKey: _pageViewKey,
+            controller: _pageController,
+            book: book,
+            pageSize: layout.pageSize,
+            pageScale: layout.scale,
+            onPageChanged: readerVm.setPage,
+          );
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: layout.imagePadding.dx,
+        vertical: layout.imagePadding.dy,
+      ),
+      child: child,
     );
   }
 }

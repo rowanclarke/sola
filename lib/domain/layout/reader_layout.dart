@@ -18,6 +18,7 @@ enum ReaderLayoutMode {
 class ReaderLayout {
   final ReaderLayoutMode mode;
   final int visiblePageCount;
+  final Offset imagePadding;
   final Size displaySize;
   final Size pageSize;
   final PageRenderConfig renderConfig;
@@ -26,6 +27,7 @@ class ReaderLayout {
   const ReaderLayout({
     required this.mode,
     required this.visiblePageCount,
+    required this.imagePadding,
     required this.displaySize,
     required this.pageSize,
     required this.renderConfig,

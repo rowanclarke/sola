@@ -14,7 +14,6 @@ class TwoPageReader extends StatelessWidget {
   final Key pageViewKey;
   final Size pageSize;
   final double pageScale;
-  final EdgeInsets pagePadding;
   final ValueChanged<int> onPageChanged;
 
   const TwoPageReader({
@@ -24,51 +23,47 @@ class TwoPageReader extends StatelessWidget {
     required this.pageViewKey,
     required this.pageSize,
     required this.pageScale,
-    required this.pagePadding,
     required this.onPageChanged,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: pagePadding,
-      child: PageView.builder(
-        key: pageViewKey,
-        controller: controller,
-        itemCount: spreadCountForPages(book.pageCount),
-        onPageChanged: (spreadIndex) => onPageChanged(spreadIndex * 2),
-        itemBuilder: (_, spreadIndex) {
-          final left = spreadIndex * 2;
-          final right = left + 1;
-          return Center(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
+    return PageView.builder(
+      key: pageViewKey,
+      controller: controller,
+      itemCount: spreadCountForPages(book.pageCount),
+      onPageChanged: (spreadIndex) => onPageChanged(spreadIndex * 2),
+      itemBuilder: (_, spreadIndex) {
+        final left = spreadIndex * 2;
+        final right = left + 1;
+        return Center(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              RenderedPageSlot(
+                book: book,
+                index: left,
+                width: pageSize.width,
+                height: pageSize.height,
+                scale: pageScale,
+              ),
+              if (right < book.pageCount)
                 RenderedPageSlot(
                   book: book,
-                  index: left,
+                  index: right,
                   width: pageSize.width,
                   height: pageSize.height,
                   scale: pageScale,
+                )
+              else
+                SizedBox(
+                  width: pageSize.width * pageScale,
+                  height: pageSize.height * pageScale,
                 ),
-                if (right < book.pageCount)
-                  RenderedPageSlot(
-                    book: book,
-                    index: right,
-                    width: pageSize.width,
-                    height: pageSize.height,
-                    scale: pageScale,
-                  )
-                else
-                  SizedBox(
-                    width: pageSize.width * pageScale,
-                    height: pageSize.height * pageScale,
-                  ),
-              ],
-            ),
-          );
-        },
-      ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
