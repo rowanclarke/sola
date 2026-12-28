@@ -21,91 +21,109 @@ class LanguageFilterSheet extends StatefulWidget {
 
 class _LanguageFilterSheetState extends State<LanguageFilterSheet> {
   late LanguageFilterSheetMode _mode = widget.initialMode;
+  final TextEditingController _searchController = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.62,
-      minChildSize: 0.35,
-      maxChildSize: 0.92,
-      builder: (context, controller) {
-        return DecoratedBox(
-          decoration: BoxDecoration(
-            color: scheme.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-          ),
-          child: Column(
-            children: [
-              const SizedBox(height: 10),
-              Container(
-                width: 42,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: scheme.outlineVariant,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 18, 12, 10),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        _title,
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close, size: 20),
-                      onPressed: () => Navigator.of(context).pop(),
-                    ),
-                  ],
-                ),
-              ),
-              Divider(height: 1, color: scheme.outlineVariant),
-              Expanded(child: _list(controller)),
-            ],
-          ),
-        );
-      },
+    final height = MediaQuery.sizeOf(context).height * 0.72;
+    return SizedBox(
+      width: double.infinity,
+      height: height,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: scheme.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+        child: Column(
+          children: [
+            _searchField(),
+            Divider(height: 1, color: scheme.outlineVariant),
+            Expanded(child: _list()),
+          ],
+        ),
+      ),
     );
   }
 
-  String get _title => switch (_mode) {
-    LanguageFilterSheetMode.language => 'Choose language',
-    LanguageFilterSheetMode.dialect => 'Choose dialect',
-    LanguageFilterSheetMode.script => 'Choose script',
+  String get _searchHint => switch (_mode) {
+    LanguageFilterSheetMode.language => 'Search language',
+    LanguageFilterSheetMode.dialect => 'Search dialect',
+    LanguageFilterSheetMode.script => 'Search script',
   };
 
-  Widget _list(ScrollController controller) {
+  Widget _searchField() {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
+      child: TextField(
+        controller: _searchController,
+        onChanged: (query) => setState(() => _query = query.toLowerCase()),
+        decoration: InputDecoration(
+          hintText: _searchHint,
+          hintStyle: TextStyle(color: scheme.onSurfaceVariant, fontSize: 14),
+          prefixIcon: Icon(
+            Icons.search,
+            size: 18,
+            color: scheme.onSurfaceVariant,
+          ),
+          filled: true,
+          fillColor: scheme.surfaceContainerHighest,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 10,
+          ),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide(color: scheme.outlineVariant),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide(color: scheme.outlineVariant),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide(color: scheme.primary),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _list() {
     return switch (_mode) {
-      LanguageFilterSheetMode.language => _languageList(controller),
-      LanguageFilterSheetMode.dialect => _dialectList(controller),
-      LanguageFilterSheetMode.script => _scriptList(controller),
+      LanguageFilterSheetMode.language => _languageList(),
+      LanguageFilterSheetMode.dialect => _dialectList(),
+      LanguageFilterSheetMode.script => _scriptList(),
     };
   }
 
-  Widget _languageList(ScrollController controller) {
+  Widget _languageList() {
+    final options = widget.setup.languageFilterOptions
+        .where((option) => _matches(option.label))
+        .toList();
     return ListView(
-      controller: controller,
       children: [
-        for (final option in widget.setup.languageFilterOptions)
+        for (final option in options)
           _row(
             label: option.label,
             count: option.translationCount,
-            selected: option.language == widget.setup.selectedFilterLanguage,
             onTap: () async {
               await widget.setup.selectFilterLanguage(option.language);
               if (!mounted) return;
               if (widget.setup.hasDialectOptions) {
-                setState(() => _mode = LanguageFilterSheetMode.dialect);
+                _setMode(LanguageFilterSheetMode.dialect);
               } else if (widget.setup.hasScriptOptions) {
-                setState(() => _mode = LanguageFilterSheetMode.script);
+                _setMode(LanguageFilterSheetMode.script);
+              } else {
+                Navigator.of(context).pop();
               }
             },
           ),
@@ -113,13 +131,12 @@ class _LanguageFilterSheetState extends State<LanguageFilterSheet> {
     );
   }
 
-  Widget _dialectList(ScrollController controller) {
+  Widget _dialectList() {
+    final options = widget.setup.dialectFilterOptions
+        .where((option) => _matches(option.label))
+        .toList();
     return ListView(
-      controller: controller,
-      children: [
-        for (final option in widget.setup.dialectFilterOptions)
-          _dialectRow(option),
-      ],
+      children: [for (final option in options) _dialectRow(option)],
     );
   }
 
@@ -127,24 +144,24 @@ class _LanguageFilterSheetState extends State<LanguageFilterSheet> {
     return _row(
       label: option.label,
       count: option.translationCount,
-      selected: option.region == widget.setup.selectedFilterRegion,
       onTap: () async {
         await widget.setup.selectFilterRegion(option.region);
         if (!mounted) return;
         if (widget.setup.hasScriptOptions) {
-          setState(() => _mode = LanguageFilterSheetMode.script);
+          _setMode(LanguageFilterSheetMode.script);
+        } else {
+          Navigator.of(context).pop();
         }
       },
     );
   }
 
-  Widget _scriptList(ScrollController controller) {
+  Widget _scriptList() {
+    final options = widget.setup.scriptFilterOptions
+        .where((option) => _matches(option.label))
+        .toList();
     return ListView(
-      controller: controller,
-      children: [
-        for (final option in widget.setup.scriptFilterOptions)
-          _scriptRow(option),
-      ],
+      children: [for (final option in options) _scriptRow(option)],
     );
   }
 
@@ -152,22 +169,34 @@ class _LanguageFilterSheetState extends State<LanguageFilterSheet> {
     return _row(
       label: option.label,
       count: option.translationCount,
-      selected: option.script == widget.setup.selectedFilterScript,
-      onTap: () => widget.setup.selectFilterScript(option.script),
+      onTap: () async {
+        await widget.setup.selectFilterScript(option.script);
+        if (mounted) Navigator.of(context).pop();
+      },
     );
+  }
+
+  bool _matches(String label) =>
+      _query.isEmpty || label.toLowerCase().contains(_query);
+
+  void _setMode(LanguageFilterSheetMode mode) {
+    _searchController.clear();
+    setState(() {
+      _mode = mode;
+      _query = '';
+    });
   }
 
   Widget _row({
     required String label,
     required int count,
-    required bool selected,
-    required VoidCallback onTap,
+    required Future<void> Function() onTap,
   }) {
     final scheme = Theme.of(context).colorScheme;
     return ListTile(
       title: Text(label),
       subtitle: Text('$count translations'),
-      trailing: selected ? Icon(Icons.check, color: scheme.primary) : null,
+      trailing: Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
       onTap: onTap,
     );
   }

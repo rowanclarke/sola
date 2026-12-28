@@ -257,6 +257,10 @@ class _TranslationScreenState extends State<TranslationScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
+      constraints: BoxConstraints(
+        minWidth: MediaQuery.sizeOf(context).width,
+        maxWidth: MediaQuery.sizeOf(context).width,
+      ),
       builder: (_) => ChangeNotifierProvider.value(
         value: setup,
         child: Consumer<TranslationSetupViewModel>(
