@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
@@ -6,6 +8,7 @@ import '../data/repositories/bible_repository.dart';
 import '../data/repositories/language_display_name_repository.dart';
 import '../data/repositories/language_repository.dart';
 import '../data/repositories/library_repository.dart';
+import '../data/repositories/issue_template_repository.dart';
 import '../data/repositories/renderer_repository.dart';
 import '../data/repositories/search_repository.dart';
 import '../data/repositories/session_repository.dart';
@@ -25,6 +28,12 @@ class AppBootstrap {
     debugPrint('[Bootstrap] App directory: ${dir.path}');
     final fileService = FileService(dir);
     final rendererService = RendererService();
+    final issueTemplateRepository = IssueTemplateRepository();
+    unawaited(
+      issueTemplateRepository.preload().catchError((error) {
+        debugPrint('[Bootstrap] Issue templates failed to preload: $error');
+      }),
+    );
 
     rendererService.registerStyles();
 

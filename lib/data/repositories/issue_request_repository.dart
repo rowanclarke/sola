@@ -19,7 +19,11 @@ class IssueRequestRepository {
 
     final response = await _dio.post<Map<String, dynamic>>(
       _endpoint,
-      data: {'template': type.apiName, 'fields': fields},
+      data: {
+        'repository': type.repository,
+        'template': type.apiName,
+        'fields': fields,
+      },
     );
 
     return response.data?['url']?.toString();

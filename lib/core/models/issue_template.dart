@@ -2,12 +2,19 @@ import 'package:yaml/yaml.dart';
 
 enum IssueRequestType { bug, feature, translation }
 
-extension IssueRequestTypeAssets on IssueRequestType {
-  String get assetPath => switch (this) {
-    IssueRequestType.bug => '.github/ISSUE_TEMPLATE/bug_report.yml',
-    IssueRequestType.feature => '.github/ISSUE_TEMPLATE/feature_request.yml',
+extension IssueRequestTypeConfig on IssueRequestType {
+  String get templateUrl => switch (this) {
+    IssueRequestType.bug =>
+      'https://raw.githubusercontent.com/rowanclarke/sola/refs/heads/master/.github/ISSUE_TEMPLATE/bug_report.yml',
+    IssueRequestType.feature =>
+      'https://raw.githubusercontent.com/rowanclarke/sola/refs/heads/master/.github/ISSUE_TEMPLATE/feature_request.yml',
     IssueRequestType.translation =>
-      '.github/ISSUE_TEMPLATE/translation_request.yml',
+      'https://raw.githubusercontent.com/rowanclarke/translations/refs/heads/master/.github/ISSUE_TEMPLATE/translation_request.yml',
+  };
+
+  String get repository => switch (this) {
+    IssueRequestType.bug || IssueRequestType.feature => 'sola',
+    IssueRequestType.translation => 'translations',
   };
 
   String get apiName => switch (this) {

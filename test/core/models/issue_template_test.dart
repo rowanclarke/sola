@@ -4,6 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sola/core/models/issue_template.dart';
 
 void main() {
+  test('maps issue types to their source repo', () {
+    expect(IssueRequestType.bug.repository, 'sola');
+    expect(IssueRequestType.feature.repository, 'sola');
+    expect(IssueRequestType.translation.repository, 'translations');
+  });
+
   test('loads bug report template fields', () {
     final template = _load('.github/ISSUE_TEMPLATE/bug_report.yml');
 
@@ -36,7 +42,26 @@ void main() {
   });
 
   test('loads translation request template fields', () {
-    final template = _load('.github/ISSUE_TEMPLATE/translation_request.yml');
+    final template = IssueTemplate.fromYaml('''
+name: Translation request
+description: Request a translation
+labels: [translation]
+body:
+  - type: input
+    id: name
+    attributes:
+      label: Name
+    validations:
+      required: true
+  - type: input
+    id: bcp47
+    attributes:
+      label: BCP 47
+  - type: input
+    id: source
+    attributes:
+      label: Source
+''');
 
     expect(template.name, 'Translation request');
     expect(template.labels, contains('translation'));
