@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../app/app_routes.dart';
+import '../../core/models/issue_template.dart';
 import '../../core/models/translation.dart';
-import '../viewmodels/settings_viewmodel.dart';
 import '../viewmodels/translations_viewmodel.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -36,11 +36,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.symmetric(vertical: 12),
-                children: [
-                  _buildTranslationCard(),
-                  _buildHelpCard(),
-                  _buildDeveloperCard(),
-                ],
+                children: [_buildTranslationCard(), _buildHelpCard()],
               ),
             ),
           ],
@@ -87,75 +83,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // --------------- help ---------------
 
   Widget _buildHelpCard() {
-    return const SettingsCard(
+    return SettingsCard(
       label: 'Help',
       children: [
-        SettingsRow(title: 'Report a bug', showChevron: true),
-        SettingsRow(title: 'Submit feedback', showChevron: true),
-      ],
-    );
-  }
-
-  // --------------- developer options ---------------
-
-  Widget _buildDeveloperCard() {
-    final vm = context.read<SettingsViewModel>();
-
-    return SettingsCard(
-      label: 'Developer options',
-      children: [
-        _buildCacheRow(
-          'Serialization cache',
-          'Parsed Bible book data',
-          'Serialization cache cleared',
-          vm.clearSerializationCache,
+        SettingsRow(
+          title: 'Report a bug',
+          showChevron: true,
+          onTap: () => context.goToIssueRequest(IssueRequestType.bug),
         ),
-        _buildCacheRow(
-          'Rendering cache',
-          'Laid-out page images',
-          'Rendering cache cleared',
-          vm.clearRenderingCache,
+        SettingsRow(
+          title: 'Request a feature',
+          showChevron: true,
+          onTap: () => context.goToIssueRequest(IssueRequestType.feature),
         ),
-        _buildCacheRow(
-          'Search cache',
-          'Search index and embeddings',
-          'Search cache cleared',
-          vm.clearSearchCache,
+        SettingsRow(
+          title: 'Request a translation',
+          showChevron: true,
+          onTap: () => context.goToIssueRequest(IssueRequestType.translation),
         ),
       ],
     );
-  }
-
-  Widget _buildCacheRow(
-    String title,
-    String subtitle,
-    String message,
-    Future<void> Function() clear,
-  ) {
-    return SettingsRow(
-      title: title,
-      subtitle: subtitle,
-      trailing: IconButton(
-        icon: Icon(
-          Icons.delete_outline,
-          size: 20,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
-        onPressed: () => _clearCache(message, clear),
-      ),
-    );
-  }
-
-  Future<void> _clearCache(
-    String message,
-    Future<void> Function() clear,
-  ) async {
-    await clear();
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
-      );
-    }
   }
 }
 

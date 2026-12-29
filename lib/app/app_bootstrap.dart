@@ -15,7 +15,6 @@ import '../domain/services/renderer_service.dart';
 import '../presentation/viewmodels/translation_setup_viewmodel.dart';
 import '../presentation/viewmodels/reader_viewmodel.dart';
 import '../presentation/viewmodels/search_viewmodel.dart';
-import '../presentation/viewmodels/settings_viewmodel.dart';
 import '../presentation/viewmodels/translations_viewmodel.dart';
 import 'app_routes.dart';
 
@@ -71,13 +70,6 @@ class AppBootstrap {
       libraryRepository: libraryRepository,
       sessionRepository: sessionRepository,
     );
-    final settingsViewModel = SettingsViewModel(
-      fileService: fileService,
-      bibleRepository: bibleRepository,
-      rendererRepository: rendererRepository,
-      searchRepository: searchRepository,
-    );
-
     const initialRoute = AppRoutes.reader;
 
     debugPrint('[Bootstrap] Initial route: $initialRoute');
@@ -87,7 +79,6 @@ class AppBootstrap {
         ChangeNotifierProvider.value(value: translationSetupViewModel),
         ChangeNotifierProvider.value(value: readerViewModel),
         ChangeNotifierProvider.value(value: searchViewModel),
-        ChangeNotifierProvider.value(value: settingsViewModel),
         ChangeNotifierProvider.value(value: translationsViewModel),
       ],
       child: SolaApp(initialRoute: initialRoute),
