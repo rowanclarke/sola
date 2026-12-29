@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../app/app_routes.dart';
 import '../../core/models/issue_template.dart';
+import '../../data/repositories/issue_template_repository.dart';
 import '../../core/models/translation.dart';
 import '../viewmodels/translations_viewmodel.dart';
 
@@ -14,9 +15,17 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  final _issueTemplates = IssueTemplateRepository();
+  late final Future<List<IssueTemplate>> _helpTemplates;
+
   @override
   void initState() {
     super.initState();
+    _helpTemplates = Future.wait([
+      _issueTemplates.load(IssueRequestType.bug),
+      _issueTemplates.load(IssueRequestType.feature),
+      _issueTemplates.load(IssueRequestType.translation),
+    ]);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) context.read<TranslationsViewModel>().load();
     });
@@ -83,25 +92,44 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // --------------- help ---------------
 
   Widget _buildHelpCard() {
-    return SettingsCard(
-      label: 'Help',
-      children: [
-        SettingsRow(
-          title: 'Report a bug',
-          showChevron: true,
-          onTap: () => context.goToIssueRequest(IssueRequestType.bug),
-        ),
-        SettingsRow(
-          title: 'Request a feature',
-          showChevron: true,
-          onTap: () => context.goToIssueRequest(IssueRequestType.feature),
-        ),
-        SettingsRow(
-          title: 'Request a translation',
-          showChevron: true,
-          onTap: () => context.goToIssueRequest(IssueRequestType.translation),
-        ),
-      ],
+    return FutureBuilder<List<IssueTemplate>>(
+      future: _helpTemplates,
+      builder: (context, snapshot) {
+        final templates = snapshot.data;
+        return SettingsCard(
+          label: 'Help',
+          children: [
+            _helpRow(
+              title: 'Report a bug',
+              type: IssueRequestType.bug,
+              template: templates?[0],
+            ),
+            _helpRow(
+              title: 'Request a feature',
+              type: IssueRequestType.feature,
+              template: templates?[1],
+            ),
+            _helpRow(
+              title: 'Request a translation',
+              type: IssueRequestType.translation,
+              template: templates?[2],
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _helpRow({
+    required String title,
+    required IssueRequestType type,
+    IssueTemplate? template,
+  }) {
+    return SettingsRow(
+      title: title,
+      subtitle: template?.description,
+      showChevron: true,
+      onTap: () => context.goToIssueRequest(type),
     );
   }
 }

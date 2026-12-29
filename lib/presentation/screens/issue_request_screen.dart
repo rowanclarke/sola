@@ -69,24 +69,26 @@ class _IssueRequestScreenState extends State<IssueRequestScreen> {
       child: ListView(
         padding: const EdgeInsets.symmetric(vertical: 12),
         children: [
+          for (final field in template.fields)
+            SettingsCard(
+              label: field.label,
+              children: [_formRow(_buildField(field))],
+            ),
           SettingsCard(
-            label: 'Details',
-            children: [
-              if (template.description.isNotEmpty)
-                _formRow(Text(template.description, style: _subtleTextStyle())),
-              for (final field in template.fields) _formRow(_buildField(field)),
-              _formRow(
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    onPressed: _submitting ? null : () => _submit(template),
-                    child: Text(_submitting ? 'Submitting…' : 'Submit'),
-                  ),
-                ),
-              ),
-            ],
+            label: 'Submit',
+            children: [_formRow(_submitButton(template))],
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _submitButton(IssueTemplate template) {
+    return SizedBox(
+      width: double.infinity,
+      child: FilledButton(
+        onPressed: _submitting ? null : () => _submit(template),
+        child: Text(_submitting ? 'Submitting…' : 'Submit'),
       ),
     );
   }
@@ -106,7 +108,7 @@ class _IssueRequestScreenState extends State<IssueRequestScreen> {
 
   TextStyle _textStyle() {
     final scheme = Theme.of(context).colorScheme;
-    return TextStyle(fontSize: 15, color: scheme.onSurface);
+    return TextStyle(fontSize: 14, color: scheme.onSurface);
   }
 
   TextStyle _subtleTextStyle() {
@@ -173,10 +175,9 @@ class _IssueRequestScreenState extends State<IssueRequestScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(field.label, style: _textStyle()),
         if (field.description.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.only(top: 4),
+            padding: const EdgeInsets.only(bottom: 8),
             child: Text(field.description, style: _subtleTextStyle()),
           ),
         for (final checkbox in field.checkboxes)
@@ -208,7 +209,6 @@ class _IssueRequestScreenState extends State<IssueRequestScreen> {
   InputDecoration _decoration(IssueField field) {
     final scheme = Theme.of(context).colorScheme;
     return InputDecoration(
-      labelText: field.label,
       helperText: field.description.isEmpty ? null : field.description,
       hintText: field.placeholder.isEmpty ? null : field.placeholder,
       labelStyle: _fieldLabelStyle(),
