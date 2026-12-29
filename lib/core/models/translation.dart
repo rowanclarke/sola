@@ -96,7 +96,7 @@ class Translation {
   }
 
   static String downloadUrl(String id) =>
-      'https://translations.sola-9ee.workers.dev/download?id=$id';
+      'https://api.sola.qzz.io/download?id=$id';
 
   // shortcut: copied from assets/versification.json, load the asset if it stops being stable.
   static const _otBooks = [

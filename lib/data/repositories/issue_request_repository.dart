@@ -3,7 +3,7 @@ import 'package:dio/dio.dart';
 import '../../core/models/issue_template.dart';
 
 class IssueRequestRepository {
-  static const _endpoint = String.fromEnvironment('ISSUE_REQUEST_ENDPOINT');
+  static const _endpoint = "https://api.sola.qzz.io/issues";
 
   final Dio _dio;
 
