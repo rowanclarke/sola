@@ -67,27 +67,62 @@ class _IssueRequestScreenState extends State<IssueRequestScreen> {
     return Form(
       key: _formKey,
       child: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.symmetric(vertical: 12),
         children: [
-          if (template.description.isNotEmpty) ...[
-            Text(
-              template.description,
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+          SettingsCard(
+            label: 'Details',
+            children: [
+              if (template.description.isNotEmpty)
+                _formRow(Text(template.description, style: _subtleTextStyle())),
+              for (final field in template.fields) _formRow(_buildField(field)),
+              _formRow(
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: _submitting ? null : () => _submit(template),
+                    child: Text(_submitting ? 'Submitting…' : 'Submit'),
+                  ),
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
-          ],
-          for (final field in template.fields) ...[
-            _buildField(field),
-            const SizedBox(height: 16),
-          ],
-          FilledButton(
-            onPressed: _submitting ? null : () => _submit(template),
-            child: Text(_submitting ? 'Submitting…' : 'Submit'),
+            ],
           ),
         ],
       ),
+    );
+  }
+
+  Widget _formRow(Widget child) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(color: scheme.outlineVariant, width: 0.5),
+        ),
+      ),
+      child: child,
+    );
+  }
+
+  TextStyle _textStyle() {
+    final scheme = Theme.of(context).colorScheme;
+    return TextStyle(fontSize: 15, color: scheme.onSurface);
+  }
+
+  TextStyle _subtleTextStyle() {
+    final scheme = Theme.of(context).colorScheme;
+    return TextStyle(fontSize: 12, color: scheme.onSurfaceVariant);
+  }
+
+  TextStyle _fieldLabelStyle() {
+    final scheme = Theme.of(context).colorScheme;
+    return TextStyle(color: scheme.onSurfaceVariant);
+  }
+
+  OutlineInputBorder _inputBorder(Color color) {
+    return OutlineInputBorder(
+      borderRadius: BorderRadius.circular(8),
+      borderSide: BorderSide(color: color),
     );
   }
 
@@ -102,6 +137,7 @@ class _IssueRequestScreenState extends State<IssueRequestScreen> {
 
   Widget _textField(IssueField field, {required int maxLines}) {
     return TextFormField(
+      style: _textStyle(),
       decoration: _decoration(field),
       maxLines: maxLines,
       textInputAction: maxLines == 1
@@ -115,10 +151,14 @@ class _IssueRequestScreenState extends State<IssueRequestScreen> {
 
   Widget _dropdown(IssueField field) {
     return DropdownButtonFormField<String>(
+      style: _textStyle(),
       decoration: _decoration(field),
       items: [
         for (final option in field.options)
-          DropdownMenuItem(value: option, child: Text(option)),
+          DropdownMenuItem(
+            value: option,
+            child: Text(option, style: _textStyle()),
+          ),
       ],
       validator: (value) => field.required && value == null ? 'Required' : null,
       onChanged: (value) {
@@ -133,21 +173,16 @@ class _IssueRequestScreenState extends State<IssueRequestScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(field.label, style: Theme.of(context).textTheme.titleSmall),
+        Text(field.label, style: _textStyle()),
         if (field.description.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: Text(
-              field.description,
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
+            child: Text(field.description, style: _subtleTextStyle()),
           ),
         for (final checkbox in field.checkboxes)
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
-            title: Text(checkbox.label),
+            title: Text(checkbox.label, style: _textStyle()),
             value: _checkboxValue(field.id, checkbox.label),
             onChanged: (checked) {
               setState(
@@ -162,18 +197,30 @@ class _IssueRequestScreenState extends State<IssueRequestScreen> {
         if (missingRequired)
           Text(
             'Required',
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
+            style: _subtleTextStyle().copyWith(
+              color: Theme.of(context).colorScheme.error,
+            ),
           ),
       ],
     );
   }
 
   InputDecoration _decoration(IssueField field) {
+    final scheme = Theme.of(context).colorScheme;
     return InputDecoration(
       labelText: field.label,
       helperText: field.description.isEmpty ? null : field.description,
       hintText: field.placeholder.isEmpty ? null : field.placeholder,
-      border: const OutlineInputBorder(),
+      labelStyle: _fieldLabelStyle(),
+      helperStyle: _subtleTextStyle(),
+      helperMaxLines: 3,
+      hintStyle: _textStyle().copyWith(color: scheme.onSurfaceVariant),
+      errorStyle: _subtleTextStyle().copyWith(color: scheme.error),
+      border: _inputBorder(scheme.outlineVariant),
+      enabledBorder: _inputBorder(scheme.outlineVariant),
+      focusedBorder: _inputBorder(scheme.primary),
+      errorBorder: _inputBorder(scheme.error),
+      focusedErrorBorder: _inputBorder(scheme.error),
     );
   }
 
