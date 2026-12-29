@@ -1,8 +1,14 @@
+import 'dart:ui' as ui;
+
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:yaml/yaml.dart';
 
 import '../../app/app_routes.dart';
 import '../../core/models/issue_template.dart';
+import '../../core/services/app_log_buffer.dart';
 import '../../data/repositories/issue_request_repository.dart';
 import '../../data/repositories/issue_template_repository.dart';
 import 'settings_screen.dart';
@@ -28,7 +34,74 @@ class _IssueRequestScreenState extends State<IssueRequestScreen> {
   @override
   void initState() {
     super.initState();
-    _template = _templates.load(widget.type);
+    _template = _loadTemplate();
+  }
+
+  Future<IssueTemplate> _loadTemplate() async {
+    final template = await _templates.load(widget.type);
+    await _autofill(template);
+    return template;
+  }
+
+  Future<void> _autofill(IssueTemplate template) async {
+    final ids = template.fields.map((field) => field.id).toSet();
+    if (ids.contains('version')) {
+      _values['version'] = await _pubspecVersion();
+    }
+    if (ids.contains('screenshots')) {
+      _values['screenshots'] = AppLogBuffer.lastLines(100);
+    }
+    if (ids.contains('platform')) {
+      final platform = _platformValue(template);
+      if (platform != null) _values['platform'] = platform;
+    }
+    if (ids.contains('system_info')) {
+      _values['system_info'] = _systemInfo();
+    }
+  }
+
+  Future<String> _pubspecVersion() async {
+    final pubspec =
+        loadYaml(await rootBundle.loadString('pubspec.yaml')) as YamlMap;
+    return pubspec['version']?.toString() ?? '';
+  }
+
+  String? _platformValue(IssueTemplate template) {
+    final field = template.fields
+        .where((field) => field.id == 'platform')
+        .cast<IssueField?>()
+        .firstOrNull;
+    final platform = switch (defaultTargetPlatform) {
+      TargetPlatform.android => 'Android',
+      TargetPlatform.iOS => 'iOS',
+      TargetPlatform.linux => 'Linux',
+      TargetPlatform.windows => 'Windows',
+      TargetPlatform.macOS => 'MacOS',
+      TargetPlatform.fuchsia => null,
+    };
+    final value = kIsWeb ? 'Web' : platform;
+    return field?.options.contains(value) ?? false ? value : null;
+  }
+
+  String _systemInfo() {
+    final dispatcher = ui.PlatformDispatcher.instance;
+    final lines = [
+      'Target platform: ${defaultTargetPlatform.name}',
+      'Runtime: ${kIsWeb ? 'Web' : 'Native'}',
+      'Locale: ${dispatcher.locale.toLanguageTag()}',
+    ];
+
+    final views = dispatcher.views;
+    if (views.isNotEmpty) {
+      final view = views.first;
+      final ratio = view.devicePixelRatio;
+      final size = view.physicalSize / ratio;
+      lines.add(
+        'Screen: ${size.width.round()}x${size.height.round()} @ ${ratio.toStringAsFixed(2)}x',
+      );
+    }
+
+    return lines.join('\n');
   }
 
   @override
@@ -134,6 +207,7 @@ class _IssueRequestScreenState extends State<IssueRequestScreen> {
     return TextFormField(
       style: _textStyle(),
       decoration: _decoration(field),
+      initialValue: _values[field.id] as String?,
       maxLines: maxLines,
       textInputAction: maxLines == 1
           ? TextInputAction.next
@@ -145,7 +219,12 @@ class _IssueRequestScreenState extends State<IssueRequestScreen> {
   }
 
   Widget _dropdown(IssueField field) {
+    final initialValue = _values[field.id];
     return DropdownButtonFormField<String>(
+      initialValue:
+          initialValue is String && field.options.contains(initialValue)
+          ? initialValue
+          : null,
       style: _textStyle(),
       decoration: _decoration(field),
       items: [
