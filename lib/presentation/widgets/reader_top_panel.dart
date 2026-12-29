@@ -18,6 +18,7 @@ class ReaderTopPanelState extends State<ReaderTopPanel> {
   static const double panelHeight = textFieldHeight + 18;
 
   bool _isOpen = false;
+  String _query = '';
 
   final TextEditingController _textController = TextEditingController();
   final FocusNode _focusNode = FocusNode();
@@ -73,6 +74,7 @@ class ReaderTopPanelState extends State<ReaderTopPanel> {
   void _dismiss() {
     if (!_isOpen) return;
     _textController.clear();
+    _query = '';
     _searchVm?.clearSearch();
     setState(() {
       _isOpen = false;
@@ -133,6 +135,7 @@ class ReaderTopPanelState extends State<ReaderTopPanel> {
                         child: TextField(
                           controller: _textController,
                           focusNode: _focusNode,
+                          textAlignVertical: TextAlignVertical.center,
                           style: TextStyle(
                             fontSize: 14,
                             color: scheme.onSurface,
@@ -145,27 +148,33 @@ class ReaderTopPanelState extends State<ReaderTopPanel> {
                               color: scheme.onSurfaceVariant,
                               fontSize: 14,
                             ),
+                            prefixIcon: Icon(
+                              Icons.search,
+                              size: 18,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                            suffixIcon: _query.isNotEmpty
+                                ? IconButton(
+                                    icon: Icon(
+                                      Icons.close,
+                                      size: 16,
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                    onPressed: () {
+                                      _textController.clear();
+                                      setState(() => _query = '');
+                                      _searchVm?.clearSearch();
+                                    },
+                                  )
+                                : null,
                             border: InputBorder.none,
                             contentPadding: EdgeInsets.zero,
                             isDense: true,
                           ),
-                          onChanged: (query) =>
-                              _searchVm?.onQueryChanged(query),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    GestureDetector(
-                      onTap: _dismiss,
-                      child: SizedBox(
-                        width: 34,
-                        height: textFieldHeight,
-                        child: Center(
-                          child: Icon(
-                            Icons.close,
-                            size: 14,
-                            color: scheme.onSurfaceVariant,
-                          ),
+                          onChanged: (query) {
+                            setState(() => _query = query);
+                            _searchVm?.onQueryChanged(query);
+                          },
                         ),
                       ),
                     ),
