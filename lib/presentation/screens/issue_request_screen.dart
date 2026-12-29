@@ -34,24 +34,31 @@ class _IssueRequestScreenState extends State<IssueRequestScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Scaffold(
-      backgroundColor: scheme.surface,
-      body: SafeArea(
-        child: FutureBuilder<IssueTemplate>(
-          future: _template,
-          builder: (context, snapshot) {
-            final title = snapshot.data?.name ?? 'Request';
-            return Column(
+    return FutureBuilder<IssueTemplate>(
+      future: _template,
+      builder: (context, snapshot) {
+        final template = snapshot.data;
+        return Scaffold(
+          backgroundColor: scheme.surface,
+          floatingActionButton: template == null
+              ? null
+              : FloatingActionButton(
+                  tooltip: 'Submit',
+                  onPressed: _submitting ? null : () => _submit(template),
+                  child: const Icon(Icons.send),
+                ),
+          body: SafeArea(
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SettingsHeader(title: title),
+                SettingsHeader(title: template?.name ?? 'Request'),
                 Divider(height: 1, color: scheme.outlineVariant),
                 Expanded(child: _buildBody(snapshot)),
               ],
-            );
-          },
-        ),
-      ),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -74,21 +81,7 @@ class _IssueRequestScreenState extends State<IssueRequestScreen> {
               label: field.label,
               children: [_formRow(_buildField(field))],
             ),
-          SettingsCard(
-            label: 'Submit',
-            children: [_formRow(_submitButton(template))],
-          ),
         ],
-      ),
-    );
-  }
-
-  Widget _submitButton(IssueTemplate template) {
-    return SizedBox(
-      width: double.infinity,
-      child: FilledButton(
-        onPressed: _submitting ? null : () => _submit(template),
-        child: Text(_submitting ? 'Submitting…' : 'Submit'),
       ),
     );
   }
