@@ -45,7 +45,6 @@ class AppBootstrap {
       fileService: fileService,
     );
     final languageRepository = LanguageRepository(
-      fileService: fileService,
       libraryRepository: libraryRepository,
       displayNames: languageDisplayNameRepository,
     );
