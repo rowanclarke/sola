@@ -126,6 +126,15 @@ class _ReaderScreenState extends State<ReaderScreen> {
                     ],
                     child: _buildReaderContent(readerVm, searchVm),
                   ),
+                  if (readerVm.backgroundStatus != null)
+                    Positioned(
+                      top: 12,
+                      right: 12,
+                      child: _BackgroundStatusTag(
+                        label: readerVm.backgroundStatus!,
+                        progress: readerVm.backgroundProgress,
+                      ),
+                    ),
                   // Top layer: panel paints last so pull-down overflow
                   // is visible above the reader content.
                   Positioned(
@@ -280,6 +289,44 @@ class _ReaderScreenState extends State<ReaderScreen> {
         vertical: layout.imagePadding.dy,
       ),
       child: child,
+    );
+  }
+}
+
+class _BackgroundStatusTag extends StatelessWidget {
+  final String label;
+  final double? progress;
+
+  const _BackgroundStatusTag({required this.label, this.progress});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final value = progress?.clamp(0.0, 1.0).toDouble();
+    return IgnorePointer(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: Stack(
+          children: [
+            if (value != null)
+              Positioned.fill(
+                child: FractionallySizedBox(
+                  alignment: Alignment.centerLeft,
+                  widthFactor: value,
+                  child: Container(color: scheme.primary.withAlpha(31)),
+                ),
+              ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                border: Border.all(color: scheme.primary),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(label, style: TextStyle(color: scheme.primary)),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

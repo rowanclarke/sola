@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
+import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -14,15 +15,72 @@ import 'package:sola/domain/rendering/page_render_config.dart';
 import 'package:sola/domain/rendering/rendered_translation.dart';
 
 const _canonicalBookOrder = [
-  'GEN','EXO','LEV','NUM','DEU','JOS','JDG','RUT',
-  '1SA','2SA','1KI','2KI','1CH','2CH','EZR','NEH',
-  'EST','JOB','PSA','PRO','ECC','SNG','ISA','JER',
-  'LAM','EZK','DAN','HOS','JOL','AMO','OBA','JON',
-  'MIC','NAM','HAB','ZEP','HAG','ZEC','MAL',
-  'MAT','MRK','LUK','JHN','ACT','ROM','1CO','2CO',
-  'GAL','EPH','PHP','COL','1TH','2TH','1TI','2TI',
-  'TIT','PHM','HEB','JAS','1PE','2PE','1JN','2JN',
-  '3JN','JUD','REV',
+  'GEN',
+  'EXO',
+  'LEV',
+  'NUM',
+  'DEU',
+  'JOS',
+  'JDG',
+  'RUT',
+  '1SA',
+  '2SA',
+  '1KI',
+  '2KI',
+  '1CH',
+  '2CH',
+  'EZR',
+  'NEH',
+  'EST',
+  'JOB',
+  'PSA',
+  'PRO',
+  'ECC',
+  'SNG',
+  'ISA',
+  'JER',
+  'LAM',
+  'EZK',
+  'DAN',
+  'HOS',
+  'JOL',
+  'AMO',
+  'OBA',
+  'JON',
+  'MIC',
+  'NAM',
+  'HAB',
+  'ZEP',
+  'HAG',
+  'ZEC',
+  'MAL',
+  'MAT',
+  'MRK',
+  'LUK',
+  'JHN',
+  'ACT',
+  'ROM',
+  '1CO',
+  '2CO',
+  'GAL',
+  'EPH',
+  'PHP',
+  'COL',
+  '1TH',
+  '2TH',
+  '1TI',
+  '2TI',
+  'TIT',
+  'PHM',
+  'HEB',
+  'JAS',
+  '1PE',
+  '2PE',
+  '1JN',
+  '2JN',
+  '3JN',
+  'JUD',
+  'REV',
 ];
 
 class RendererRepository {
@@ -162,9 +220,8 @@ class RendererRepository {
       config.style.fontAsset,
     );
 
-    // Run heavy rendering on background isolate
-    final output = await compute(
-      renderInBackground,
+    // Run heavy rendering on background isolate.
+    final output = await _renderInIsolate(
       RenderInput(
         bookBytes: bookBytes,
         fontBytes: fontData.buffer.asUint8List(),
@@ -238,12 +295,17 @@ class RendererRepository {
   Future<RenderedTranslation> renderAll({
     required String translationId,
     required PageRenderConfig config,
+    void Function(double progress)? onProgress,
   }) async {
     final key = '$translationId/${config.cacheKey}';
     final inflight = _renderingTranslations[key];
     if (inflight != null) return inflight;
 
-    final future = _renderAllUncached(translationId: translationId, config: config);
+    final future = _renderAllUncached(
+      translationId: translationId,
+      config: config,
+      onProgress: onProgress,
+    );
     _renderingTranslations[key] = future;
     try {
       return await future;
@@ -257,8 +319,17 @@ class RendererRepository {
   Future<RenderedTranslation> _renderAllUncached({
     required String translationId,
     required PageRenderConfig config,
+    void Function(double progress)? onProgress,
   }) async {
     final bookIds = await availableBooks(translationId);
+    onProgress?.call(0);
+    if (bookIds.isEmpty) {
+      return RenderedTranslation(
+        translationId: translationId,
+        config: config,
+        books: const [],
+      );
+    }
 
     final cached = await _readManifest(translationId, config, bookIds);
     if (cached != null) {
@@ -269,7 +340,8 @@ class RendererRepository {
     // No manifest: enqueue the whole translation. The queue is serial, and a
     // direct navigation can move its book ahead of work that has not started.
     final dirs = {
-      for (final bookId in bookIds) bookId: _renderBook(translationId, bookId, config),
+      for (final bookId in bookIds)
+        bookId: _renderBook(translationId, bookId, config),
     };
 
     final books = <RenderedBookInfo>[];
@@ -280,11 +352,14 @@ class RendererRepository {
       } catch (e) {
         debugPrint('[RendererRepo] Re-rendering unreadable $bookId cache: $e');
         await _fileService.deleteDirectory(dir);
-        books.add(await _readRenderedBookInfo(
-          await _renderBook(translationId, bookId, config),
-          bookId,
-        ));
+        books.add(
+          await _readRenderedBookInfo(
+            await _renderBook(translationId, bookId, config),
+            bookId,
+          ),
+        );
       }
+      onProgress?.call(books.length / bookIds.length);
     }
 
     // The serialized USFM is only an input to rendering; nothing reads it once
@@ -300,7 +375,10 @@ class RendererRepository {
     return rendered;
   }
 
-  Future<RenderedBookInfo> _readRenderedBookInfo(String dir, String bookId) async {
+  Future<RenderedBookInfo> _readRenderedBookInfo(
+    String dir,
+    String bookId,
+  ) async {
     final offsets = await _fileService.readBytes('$dir/page_offsets');
     final pageCount = PageIndex.parse(offsets).pageCount;
 
@@ -308,7 +386,9 @@ class RendererRepository {
     final title = _rendererService.getBookTitle(indicesBytes);
 
     final verseRanges = await _fileService.fileExists('$dir/verse_ranges')
-        ? utf8.decode(await _fileService.readBytes('$dir/verse_ranges')).split('\n')
+        ? utf8
+              .decode(await _fileService.readBytes('$dir/verse_ranges'))
+              .split('\n')
         : List.filled(pageCount, '');
 
     return RenderedBookInfo(
@@ -339,7 +419,9 @@ class RendererRepository {
     if (!await _fileService.fileExists(path)) return null;
     try {
       final decoded = json.decode(await _fileService.readFile(path));
-      if (decoded is! Map || decoded['version'] != _manifestVersion) return null;
+      if (decoded is! Map || decoded['version'] != _manifestVersion) {
+        return null;
+      }
 
       final books = decoded['books'];
       if (books is! List) return null;
@@ -350,13 +432,15 @@ class RendererRepository {
         final dir = _bookDir(translationId, bookId, config);
         final indicesBytes = await _fileService.readBytes('$dir/indices');
         _rendererService.getBookTitle(indicesBytes);
-        result.add(RenderedBookInfo(
-          bookId: bookId,
-          pageCount: book['pageCount'] as int,
-          title: book['title'] as String,
-          verseRanges: (book['verseRanges'] as List).cast<String>(),
-          indicesBytes: indicesBytes,
-        ));
+        result.add(
+          RenderedBookInfo(
+            bookId: bookId,
+            pageCount: book['pageCount'] as int,
+            title: book['title'] as String,
+            verseRanges: (book['verseRanges'] as List).cast<String>(),
+            indicesBytes: indicesBytes,
+          ),
+        );
       }
       // A manifest for a different set of books says nothing about this one.
       final resultIds = {for (final book in result) book.bookId};
@@ -391,7 +475,35 @@ class RendererRepository {
         ],
       }),
     );
-    debugPrint('[RendererRepo] Manifest written for ${rendered.books.length} books');
+    debugPrint(
+      '[RendererRepo] Manifest written for ${rendered.books.length} books',
+    );
+  }
+
+  Future<RenderOutput> _renderInIsolate(RenderInput input) async {
+    final port = ReceivePort();
+    final isolate = await Isolate.spawn(renderBookInBackground, [
+      port.sendPort,
+      input,
+    ]);
+    try {
+      await for (final message in port) {
+        if (message is List &&
+            message.length == 2 &&
+            message[0] == 'ok' &&
+            message[1] is RenderOutput) {
+          return message[1] as RenderOutput;
+        }
+        if (message is List && message.length == 3 && message[0] == 'error') {
+          throw Exception('Rendering failed: ${message[1]}\n${message[2]}');
+        }
+        throw Exception('Rendering failed: $message');
+      }
+      throw Exception('Rendering failed: isolate closed');
+    } finally {
+      isolate.kill(priority: Isolate.immediate);
+      port.close();
+    }
   }
 
   Future<void> invalidateCache() async {

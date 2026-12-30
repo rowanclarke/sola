@@ -81,6 +81,16 @@ RenderOutput renderInBackground(RenderInput input) {
   return output;
 }
 
+void renderBookInBackground(List<Object?> input) {
+  final sendPort = input[0] as SendPort;
+  final renderInput = input[1] as RenderInput;
+  try {
+    sendPort.send(['ok', renderInBackground(renderInput)]);
+  } catch (e, stack) {
+    sendPort.send(['error', e.toString(), stack.toString()]);
+  }
+}
+
 class SerializeBookOutput {
   final String id;
   final Uint8List bytes;

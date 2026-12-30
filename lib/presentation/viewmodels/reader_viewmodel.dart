@@ -1,4 +1,3 @@
-import 'dart:developer';
 import 'package:flutter/foundation.dart';
 import 'package:sola/data/repositories/renderer_repository.dart';
 import 'package:sola/data/repositories/session_repository.dart';
@@ -14,6 +13,8 @@ class ReaderViewModel extends ChangeNotifier {
   int _currentPageIndex = 0;
   bool _isLoading = false;
   bool _isRendering = false;
+  String? _backgroundStatus;
+  double? _backgroundProgress;
   String? _currentCacheKey;
   PageRenderConfig? _lastConfig;
   String? _error;
@@ -32,6 +33,8 @@ class ReaderViewModel extends ChangeNotifier {
   int get currentPageIndex => _currentPageIndex;
   bool get isLoading => _isLoading;
   bool get isRendering => _isRendering;
+  String? get backgroundStatus => _backgroundStatus;
+  double? get backgroundProgress => _backgroundProgress;
   String? get error => _error;
   RenderedTranslation? get renderedTranslation => _renderedTranslation;
   String? get loadedKey => _currentCacheKey;
@@ -42,7 +45,8 @@ class ReaderViewModel extends ChangeNotifier {
       _sessionRepository.currentSession.currentTranslationId;
   bool get hasSession {
     final session = _sessionRepository.currentSession;
-    return session.currentTranslationId != null && session.currentBookId != null;
+    return session.currentTranslationId != null &&
+        session.currentBookId != null;
   }
 
   String get currentBookId =>
@@ -83,8 +87,9 @@ class ReaderViewModel extends ChangeNotifier {
       _currentCacheKey = cacheKey;
       final savedPage =
           _sessionRepository.currentSession.currentPageNumber ?? 0;
-      _currentPageIndex =
-          book.pageCount == 0 ? 0 : savedPage.clamp(0, book.pageCount - 1);
+      _currentPageIndex = book.pageCount == 0
+          ? 0
+          : savedPage.clamp(0, book.pageCount - 1);
       // Only the page being opened and the two either side of it are read;
       // the rest of the book stays on disk until it is swiped to.
       book.warm(_currentPageIndex);
@@ -110,11 +115,17 @@ class ReaderViewModel extends ChangeNotifier {
       return null;
     }
     _isRendering = true;
+    _backgroundStatus = 'Rendering';
+    _backgroundProgress = 0;
     notifyListeners();
     try {
       final result = await _rendererRepository.renderAll(
         translationId: translationId,
         config: config,
+        onProgress: (progress) {
+          _backgroundProgress = progress;
+          notifyListeners();
+        },
       );
       _renderedTranslation = result;
       return result;
@@ -124,6 +135,8 @@ class ReaderViewModel extends ChangeNotifier {
       return null;
     } finally {
       _isRendering = false;
+      _backgroundStatus = null;
+      _backgroundProgress = null;
       notifyListeners();
     }
   }
@@ -153,6 +166,8 @@ class ReaderViewModel extends ChangeNotifier {
     _currentPageIndex = 0;
     _renderedTranslation = null;
     _book = null;
+    _backgroundStatus = null;
+    _backgroundProgress = null;
     _error = null;
     notifyListeners();
 
@@ -179,7 +194,9 @@ class ReaderViewModel extends ChangeNotifier {
       final config = _lastConfig;
       if (config != null) await loadPages(config);
     } else {
-      _currentPageIndex = pageCount == 0 ? 0 : pageNumber.clamp(0, pageCount - 1);
+      _currentPageIndex = pageCount == 0
+          ? 0
+          : pageNumber.clamp(0, pageCount - 1);
       // A jump lands somewhere the reader has not been: read the target and
       // its neighbours so the swipe away from it is ready too.
       _book?.warm(_currentPageIndex);
