@@ -234,11 +234,10 @@ class _ReaderScreenState extends State<ReaderScreen> {
   }
 
   ReaderLayout _layoutFor(BuildContext context, Size contentSize) {
-    final view = View.of(context);
     final media = MediaQuery.of(context);
     return _layoutEngine.choose(
       viewport: ReaderViewport(
-        displaySize: view.display.size,
+        displaySize: media.size,
         contentSize: contentSize,
         safePadding: media.viewPadding,
         followsOrientation:
