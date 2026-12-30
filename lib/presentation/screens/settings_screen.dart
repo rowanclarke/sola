@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../app/app_routes.dart';
+import '../../core/models/issue_template.dart';
+import '../../data/repositories/issue_template_repository.dart';
 import '../../core/models/translation.dart';
-import '../viewmodels/settings_viewmodel.dart';
 import '../viewmodels/translations_viewmodel.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -14,9 +15,17 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  final _issueTemplates = IssueTemplateRepository();
+  late final Future<List<IssueTemplate>> _helpTemplates;
+
   @override
   void initState() {
     super.initState();
+    _helpTemplates = Future.wait([
+      _issueTemplates.load(IssueRequestType.bug),
+      _issueTemplates.load(IssueRequestType.feature),
+      _issueTemplates.load(IssueRequestType.translation),
+    ]);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) context.read<TranslationsViewModel>().load();
     });
@@ -36,11 +45,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.symmetric(vertical: 12),
-                children: [
-                  _buildTranslationCard(),
-                  _buildHelpCard(),
-                  _buildDeveloperCard(),
-                ],
+                children: [_buildTranslationCard(), _buildHelpCard()],
               ),
             ),
           ],
@@ -87,75 +92,45 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // --------------- help ---------------
 
   Widget _buildHelpCard() {
-    return const SettingsCard(
-      label: 'Help',
-      children: [
-        SettingsRow(title: 'Report a bug', showChevron: true),
-        SettingsRow(title: 'Submit feedback', showChevron: true),
-      ],
+    return FutureBuilder<List<IssueTemplate>>(
+      future: _helpTemplates,
+      builder: (context, snapshot) {
+        final templates = snapshot.data;
+        return SettingsCard(
+          label: 'Help',
+          children: [
+            _helpRow(
+              title: 'Report a bug',
+              type: IssueRequestType.bug,
+              template: templates?[0],
+            ),
+            _helpRow(
+              title: 'Request a feature',
+              type: IssueRequestType.feature,
+              template: templates?[1],
+            ),
+            _helpRow(
+              title: 'Request a translation',
+              type: IssueRequestType.translation,
+              template: templates?[2],
+            ),
+          ],
+        );
+      },
     );
   }
 
-  // --------------- developer options ---------------
-
-  Widget _buildDeveloperCard() {
-    final vm = context.read<SettingsViewModel>();
-
-    return SettingsCard(
-      label: 'Developer options',
-      children: [
-        _buildCacheRow(
-          'Serialization cache',
-          'Parsed Bible book data',
-          'Serialization cache cleared',
-          vm.clearSerializationCache,
-        ),
-        _buildCacheRow(
-          'Rendering cache',
-          'Laid-out page images',
-          'Rendering cache cleared',
-          vm.clearRenderingCache,
-        ),
-        _buildCacheRow(
-          'Search cache',
-          'Search index and embeddings',
-          'Search cache cleared',
-          vm.clearSearchCache,
-        ),
-      ],
-    );
-  }
-
-  Widget _buildCacheRow(
-    String title,
-    String subtitle,
-    String message,
-    Future<void> Function() clear,
-  ) {
+  Widget _helpRow({
+    required String title,
+    required IssueRequestType type,
+    IssueTemplate? template,
+  }) {
     return SettingsRow(
       title: title,
-      subtitle: subtitle,
-      trailing: IconButton(
-        icon: Icon(
-          Icons.delete_outline,
-          size: 20,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
-        onPressed: () => _clearCache(message, clear),
-      ),
+      subtitle: template?.description,
+      showChevron: true,
+      onTap: () => context.goToIssueRequest(type),
     );
-  }
-
-  Future<void> _clearCache(
-    String message,
-    Future<void> Function() clear,
-  ) async {
-    await clear();
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
-      );
-    }
   }
 }
 

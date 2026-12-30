@@ -3,27 +3,6 @@ import 'package:sola/core/models/language_tag.dart';
 import 'package:sola/core/models/translation.dart';
 import 'package:sola/data/repositories/language_display_name_repository.dart';
 import 'package:sola/data/repositories/library_repository.dart';
-import 'package:sola/domain/services/file_service.dart';
-
-class LanguageData {
-  final String autonym;
-  final String englishName;
-  final String defaultScript;
-
-  const LanguageData({
-    required this.autonym,
-    required this.englishName,
-    required this.defaultScript,
-  });
-
-  factory LanguageData.fromJson(Map<String, dynamic> json) {
-    return LanguageData(
-      autonym: json['autonym'] as String,
-      englishName: json['english_name'] as String,
-      defaultScript: json['default_script'] as String? ?? '',
-    );
-  }
-}
 
 class LanguageInfo {
   final String languageCode;
@@ -80,39 +59,22 @@ class ScriptFilterOption {
 }
 
 class LanguageRepository {
-  final FileService _fileService;
   final LibraryRepository _libraryRepository;
   final LanguageDisplayNameRepository _displayNames;
 
-  Map<String, LanguageData>? _languageDataLookup;
   List<LanguageInfo>? _languagesWithTranslations;
   List<Translation>? _allTranslations;
 
   LanguageRepository({
-    required FileService fileService,
     required LibraryRepository libraryRepository,
     required LanguageDisplayNameRepository displayNames,
-  }) : _fileService = fileService,
-       _libraryRepository = libraryRepository,
+  }) : _libraryRepository = libraryRepository,
        _displayNames = displayNames;
 
   Future<void> _ensureLoaded() async {
-    if (_languageDataLookup != null && _languagesWithTranslations != null) {
+    if (_languagesWithTranslations != null) {
       return;
     }
-
-    debugPrint('[LanguageRepo] Loading language data...');
-    final data = await _fileService.deserializeAsset(
-      'assets/language_data.json',
-    );
-    final map = data as Map<String, dynamic>;
-    _languageDataLookup = map.map(
-      (key, value) =>
-          MapEntry(key, LanguageData.fromJson(value as Map<String, dynamic>)),
-    );
-    debugPrint(
-      '[LanguageRepo] Loaded ${_languageDataLookup!.length} language entries',
-    );
 
     _allTranslations = await _libraryRepository.getAvailableTranslations();
 
@@ -130,12 +92,11 @@ class LanguageRepository {
       final groupCode = entry.key;
       final translations = entry.value;
       final baseLang = translations.first.languageTag.language;
-      final langData = _languageDataLookup![baseLang];
       final description = await _displayNames.languageName(
         baseLang,
-        fallback: langData?.englishName ?? translations.first.langEn,
+        fallback: translations.first.langEn,
       );
-      final nativeName = langData?.autonym ?? translations.first.lang;
+      final nativeName = translations.first.lang;
 
       final firstTag = translations.first.languageTag;
       final dialectName = await _displayNames.localeName(
@@ -203,13 +164,12 @@ class LanguageRepository {
     final options = <LanguageFilterOption>[];
     for (final entry in counts.entries) {
       final language = entry.key;
-      final langData = _languageDataLookup![language];
       options.add(
         LanguageFilterOption(
           language: language,
           label: await _displayNames.languageName(
             language,
-            fallback: langData?.englishName ?? fallbackNames[language],
+            fallback: fallbackNames[language],
           ),
           translationCount: entry.value,
         ),
@@ -309,12 +269,11 @@ class LanguageRepository {
       (l) => l.languageCode == languageCode,
       orElse: () {
         final baseLang = LanguageTag.parse(languageCode).language;
-        final langData = _languageDataLookup?[baseLang];
         return LanguageInfo(
           languageCode: languageCode,
           baseLanguageCode: baseLang,
-          description: langData?.englishName ?? languageCode,
-          nativeName: langData?.autonym ?? languageCode,
+          description: languageCode,
+          nativeName: languageCode,
           translationCount: 0,
         );
       },

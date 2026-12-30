@@ -6,7 +6,7 @@ import 'package:sola/core/models/translation.dart';
 import 'package:sola/domain/services/file_service.dart';
 
 class LibraryRepository {
-  static const _apiUrl = 'https://translations.sola-9ee.workers.dev/api/translations';
+  static const _apiUrl = 'https://api.sola.qzz.io/translations';
   static const _cacheFile = 'translations_cache.json';
 
   final FileService _fileService;

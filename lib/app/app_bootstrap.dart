@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
@@ -6,6 +8,7 @@ import '../data/repositories/bible_repository.dart';
 import '../data/repositories/language_display_name_repository.dart';
 import '../data/repositories/language_repository.dart';
 import '../data/repositories/library_repository.dart';
+import '../data/repositories/issue_template_repository.dart';
 import '../data/repositories/renderer_repository.dart';
 import '../data/repositories/search_repository.dart';
 import '../data/repositories/session_repository.dart';
@@ -15,7 +18,6 @@ import '../domain/services/renderer_service.dart';
 import '../presentation/viewmodels/translation_setup_viewmodel.dart';
 import '../presentation/viewmodels/reader_viewmodel.dart';
 import '../presentation/viewmodels/search_viewmodel.dart';
-import '../presentation/viewmodels/settings_viewmodel.dart';
 import '../presentation/viewmodels/translations_viewmodel.dart';
 import 'app_routes.dart';
 
@@ -26,6 +28,12 @@ class AppBootstrap {
     debugPrint('[Bootstrap] App directory: ${dir.path}');
     final fileService = FileService(dir);
     final rendererService = RendererService();
+    final issueTemplateRepository = IssueTemplateRepository();
+    unawaited(
+      issueTemplateRepository.preload().catchError((error) {
+        debugPrint('[Bootstrap] Issue templates failed to preload: $error');
+      }),
+    );
 
     rendererService.registerStyles();
 
@@ -37,7 +45,6 @@ class AppBootstrap {
       fileService: fileService,
     );
     final languageRepository = LanguageRepository(
-      fileService: fileService,
       libraryRepository: libraryRepository,
       displayNames: languageDisplayNameRepository,
     );
@@ -71,13 +78,6 @@ class AppBootstrap {
       libraryRepository: libraryRepository,
       sessionRepository: sessionRepository,
     );
-    final settingsViewModel = SettingsViewModel(
-      fileService: fileService,
-      bibleRepository: bibleRepository,
-      rendererRepository: rendererRepository,
-      searchRepository: searchRepository,
-    );
-
     const initialRoute = AppRoutes.reader;
 
     debugPrint('[Bootstrap] Initial route: $initialRoute');
@@ -87,7 +87,6 @@ class AppBootstrap {
         ChangeNotifierProvider.value(value: translationSetupViewModel),
         ChangeNotifierProvider.value(value: readerViewModel),
         ChangeNotifierProvider.value(value: searchViewModel),
-        ChangeNotifierProvider.value(value: settingsViewModel),
         ChangeNotifierProvider.value(value: translationsViewModel),
       ],
       child: SolaApp(initialRoute: initialRoute),
