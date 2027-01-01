@@ -1,4 +1,7 @@
 .ignore
+.agents
+.opencode
+skills-lock.json
 
 # Miscellaneous
 *.class
